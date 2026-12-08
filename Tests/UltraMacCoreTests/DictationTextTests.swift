@@ -255,6 +255,8 @@ struct DictationSpeedTests {
         for needsWork in [
             "Meet on Tuesday. No wait, Wednesday.", "Um, we should ship it.", "We need the the report.",
             "First buy milk, second call mom.", "can you send me the report", "It was, like, huge.",
+            "Yeah, over here, I need you to convey this more properly.", "Yeah we should ship it on Friday.",
+            "It is basically done.",
         ] {
             #expect(!CleanupNeed.canSkipModel(needsWork, style: .natural), "\(needsWork)")
         }
