@@ -120,17 +120,16 @@ struct FeaturesView: View {
 
 /// The app-icon-style tile at the start of a cell: a white symbol on a
 /// gradient in the category's color.
-private struct FeatureIcon: View {
+struct FeatureIcon: View {
     let symbol: String
     let tint: Color
-
-    private static let side: CGFloat = 56
+    var side: CGFloat = 56
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 26, weight: .semibold))
+            .font(.system(size: side * 0.46, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: Self.side, height: Self.side)
+            .frame(width: side, height: side)
             .background(
                 LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .top, endPoint: .bottom),
                 in: RoundedRectangle(cornerRadius: Look.Radius.icon, style: .continuous)

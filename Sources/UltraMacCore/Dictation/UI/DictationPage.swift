@@ -11,10 +11,15 @@ struct DictationFeatureView: View {
     let dictation: DictationModule
 
     var body: some View {
-        page
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(spacing: 0) {
+        // The page is given exactly the room there is, so SwiftUI does not
+        // also measure the whole of a long form to find its ideal size.
+        GeometryReader { proxy in
+            page.frame(width: proxy.size.width, height: proxy.size.height)
+        }
+            // The pages sit in the window toolbar, on the same row as the
+            // traffic lights and the title, rather than in a bar of their own.
+            .toolbar {
+                ToolbarItem(placement: .principal) {
                     Picker("Page", selection: Binding(
                         get: { model.dictationSection }, set: { model.dictationSection = $0 }
                     )) {
@@ -23,11 +28,7 @@ struct DictationFeatureView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    Divider()
                 }
-                .background(.bar)
             }
             .navigationTitle("Dictation")
     }
@@ -59,9 +60,13 @@ struct DictationHomeView: View {
     let model: LauncherModel
     let controller: DictationController
 
+    // Read once and refreshed on a timer, never inside `body`: each of these is
+    // a system call or a database read, and body runs on every change.
     @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     @State private var trusted = AXIsProcessTrusted()
-    @State private var fnKeyFree = Self.fnKeyDoesNothing
+    @State private var fnKeyFree = true
+    @State private var intelligence = LocalModelStatus.available
+    @State private var weekStats: DictationStats?
     @State private var practice = ""
     @State private var fileStatus: String?
     @State private var fileText: String?
@@ -69,109 +74,274 @@ struct DictationHomeView: View {
     private let refresh = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        Form {
-            Section {
-                Toggle(isOn: model.isEnabledBinding(for: DictationModule.moduleID)) {
-                    Text("Dictation")
-                    Text(usage)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                hero
+                if !isSetUp { setup }
+                Group {
+                    practiceSection
+                    stats
+                    audioFile
                 }
+                // The rest of the page rests while the feature is off.
+                .disabled(!isOn)
+                .opacity(isOn ? 1 : 0.5)
             }
-            if !isSetUp { setup }
-            Section {
-                TextEditor(text: $practice)
-                    .font(.body)
-                    .frame(minHeight: 72)
-                    .accessibilityLabel("Practice dictation here")
-                if let result = controller.lastResult {
-                    LabeledContent("Heard", value: result.raw)
-                    LabeledContent("Written", value: result.text)
-                    if let note = result.note {
-                        Label("Basic rules were used: \(note)", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text("Practice")
-            } footer: {
-                Text("Click in the box, then use \(controller.settings.value.enabledTriggers.isEmpty ? "your shortcut" : "a dictation key"). Inside Ultra Mac the text appears on a card to copy.")
-            }
-            stats
-            Section("Audio File") {
-                LabeledContent {
-                    Button("Transcribe File…", action: chooseFile)
-                } label: {
-                    Text("Transcribe a recording")
-                    if let fileStatus { Text(fileStatus) }
-                }
-                if let fileText {
-                    ScrollView { Text(fileText).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                        .frame(maxHeight: 160)
-                    Button("Copy") { controller.copy(fileText) }
-                }
-            }
+            .padding(32)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
-        .onAppear { controller.refreshModelState() }
-        .onReceive(refresh) { _ in
-            microphone = AVCaptureDevice.authorizationStatus(for: .audio)
-            trusted = AXIsProcessTrusted()
-            fnKeyFree = Self.fnKeyDoesNothing
+        .onAppear {
+            controller.refreshModelState()
+            refreshSystemState()
+            refreshStats()
+        }
+        .onReceive(refresh) { _ in refreshSystemState() }
+        .onChange(of: controller.historyRevision) { refreshStats() }
+    }
+
+    private func refreshSystemState() {
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio)
+        if mic != microphone { microphone = mic }
+        let ax = AXIsProcessTrusted()
+        if ax != trusted { trusted = ax }
+        let fn = Self.fnKeyDoesNothing
+        if fn != fnKeyFree { fnKeyFree = fn }
+        let status = LocalModelStatus.current
+        if status != intelligence { intelligence = status }
+    }
+
+    private func refreshStats() {
+        let fresh = try? controller.history?.stats()
+        if fresh?.dictations != weekStats?.dictations || fresh?.wordsThisWeek != weekStats?.wordsThisWeek
+            || fresh?.minutesSaved != weekStats?.minutesSaved {
+            weekStats = fresh
         }
     }
 
-    private static var fnKeyDoesNothing: Bool {
-        // "Press 🌐 key to": 0 is Do Nothing.
-        UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int == 0
+    // MARK: Hero
+
+    private var isOn: Bool { model.isEnabledBinding(for: DictationModule.moduleID).wrappedValue }
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: Look.Space.medium) {
+            heroHeader
+            Text(usage)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
-    private var needsIntelligence: Bool {
-        controller.settings.value.cleanup == .apple && LocalModelStatus.current != .available
+    private var heroHeader: some View {
+        HStack(alignment: .center, spacing: Look.Space.large) {
+            FeatureIcon(symbol: "mic.fill", tint: .blue, side: 72)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Dictation")
+                    .font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Label(statusText, systemImage: statusSymbol)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(statusColor)
+            }
+            Spacer(minLength: Look.Space.large)
+            Toggle("Dictation", isOn: model.isEnabledBinding(for: DictationModule.moduleID))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.large)
+        }
+        .accessibilityElement(children: .contain)
     }
+
+    private var statusText: String {
+        if !isOn { return "Off" }
+        return isSetUp ? "Ready" : "Needs setup"
+    }
+
+    private var statusSymbol: String {
+        if !isOn { return "power" }
+        return isSetUp ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
+    }
+
+    private var statusColor: Color {
+        if !isOn { return .secondary }
+        return isSetUp ? .green : .orange
+    }
+
+    // MARK: Setup
 
     private var isSetUp: Bool {
         microphone == .authorized && trusted && controller.modelState == .ready && !needsIntelligence
             && (!controller.settings.value.usesFn || fnKeyFree)
     }
 
+    private var needsIntelligence: Bool {
+        controller.settings.value.cleanup == .apple && intelligence != .available
+    }
+
     private var setup: some View {
-        Section("Finish Setting Up") {
-            if microphone != .authorized {
-                step("Microphone", "Lets Dictation hear you.") {
-                    Button(PermissionKind.microphone.requestTitle) { PermissionKind.microphone.request() }
-                }
-            }
-            if !trusted {
-                step("Accessibility", "Needed for the dictation key and for typing into other apps. If it is already on, remove Ultra Mac from the list and add it again.") {
-                    Button(PermissionKind.accessibility.requestTitle) { PermissionKind.accessibility.request() }
-                }
-            }
-            if controller.modelState != .ready {
-                step("Speech model", modelDetail) { SpeechModelControl(controller: controller) }
-            }
-            if needsIntelligence {
-                step("Apple Intelligence", LocalModelStatus.current.cleanupMessage) {
-                    Button("Open System Settings…") { open("x-apple.systempreferences:com.apple.Siri-Settings.extension") }
-                }
-            }
-            if controller.settings.value.usesFn, !fnKeyFree {
-                step("🌐 key", "Set “Press 🌐 key to” to “Do Nothing”, so macOS does not also react.") {
-                    Button("Open Keyboard Settings…") { open("x-apple.systempreferences:com.apple.Keyboard-Settings.extension") }
+        DictationBlock("Finish Setting Up") {
+            VStack(spacing: 0) {
+                let steps = setupSteps
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, item in
+                    if index > 0 { Divider().padding(.leading, 46) }
+                    item
                 }
             }
         }
     }
 
-    private func step(_ title: String, _ detail: String, @ViewBuilder fix: () -> some View) -> some View {
-        LabeledContent {
-            fix()
-        } label: {
-            Label(title, systemImage: "exclamationmark.circle")
-            Text(detail)
+    private var setupSteps: [AnyView] {
+        var items: [AnyView] = []
+        if microphone != .authorized {
+            items.append(AnyView(step("mic", "Microphone", "Lets Dictation hear you.") {
+                Button(PermissionKind.microphone.requestTitle) { PermissionKind.microphone.request() }
+            }))
         }
+        if !trusted {
+            items.append(AnyView(step("hand.raised", "Accessibility", "Needed for the dictation key and for typing into other apps. If it is already on, remove Ultra Mac from the list and add it again.") {
+                Button(PermissionKind.accessibility.requestTitle) { PermissionKind.accessibility.request() }
+            }))
+        }
+        if controller.modelState != .ready {
+            items.append(AnyView(step("waveform", "Speech model", modelDetail) { SpeechModelControl(controller: controller) }))
+        }
+        if needsIntelligence {
+            items.append(AnyView(step("sparkles", "Apple Intelligence", intelligence.cleanupMessage) {
+                Button("Open System Settings…") { open("x-apple.systempreferences:com.apple.Siri-Settings.extension") }
+            }))
+        }
+        if controller.settings.value.usesFn, !fnKeyFree {
+            items.append(AnyView(step("globe", "🌐 key", "Set “Press 🌐 key to” to “Do Nothing”, so macOS does not also react.") {
+                Button("Open Keyboard Settings…") { open("x-apple.systempreferences:com.apple.Keyboard-Settings.extension") }
+            }))
+        }
+        return items
+    }
+
+    private func step(_ symbol: String, _ title: String, _ detail: String, @ViewBuilder fix: () -> some View) -> some View {
+        HStack(alignment: .center, spacing: Look.Space.medium) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.orange)
+                .frame(width: 30, height: 30)
+                .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: Look.Radius.row, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold))
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Look.Space.medium)
+            fix()
+        }
+        .padding(.horizontal, Look.Space.medium)
+        .padding(.vertical, 10)
     }
 
     private func open(_ address: String) {
         if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+    }
+
+    // MARK: Practice
+
+    private var practiceSection: some View {
+        DictationBlock(
+            "Practice",
+            footer: "Click in the box, then use \(controller.settings.value.enabledTriggers.isEmpty ? "your shortcut" : "a dictation key"). Inside Ultra Mac the text appears on a card to copy."
+        ) {
+            VStack(alignment: .leading, spacing: Look.Space.medium) {
+                TextEditor(text: $practice)
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .padding(Look.Space.small)
+                    .frame(minHeight: 96)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous))
+                    .overlay(alignment: .topLeading) {
+                        if practice.isEmpty {
+                            Text("Click here and start talking…")
+                                .foregroundStyle(.tertiary)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 8)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous)
+                            .strokeBorder(.separator, lineWidth: 1)
+                    }
+                    .accessibilityLabel("Practice dictation here")
+                if let result = controller.lastResult {
+                    VStack(alignment: .leading, spacing: Look.Space.small) {
+                        resultLine("Heard", result.raw)
+                        resultLine("Written", result.text)
+                        if let note = result.note {
+                            Label("Basic rules were used: \(note)", systemImage: "exclamationmark.triangle")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .padding(Look.Space.medium)
+        }
+    }
+
+    private func resultLine(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+            Text(text).textSelection(.enabled)
+        }
+    }
+
+    // MARK: Audio file
+
+    private var audioFile: some View {
+        DictationBlock("Audio File") {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: Look.Space.medium) {
+                    Image(systemName: "waveform.badge.mic")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.blue)
+                        .frame(width: 30, height: 30)
+                        .background(Color.blue.opacity(0.15), in: RoundedRectangle(cornerRadius: Look.Radius.row, style: .continuous))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Transcribe a recording").font(.body.weight(.semibold))
+                        Text(fileStatus ?? "Turn an audio or video file into text.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: Look.Space.medium)
+                    Button("Transcribe File…", action: chooseFile)
+                }
+                .padding(.horizontal, Look.Space.medium)
+                .padding(.vertical, 10)
+                if let fileText {
+                    Divider()
+                    ScrollView {
+                        Text(fileText)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 160)
+                    .padding(Look.Space.medium)
+                    Divider()
+                    HStack {
+                        Spacer()
+                        Button("Copy") { controller.copy(fileText) }
+                    }
+                    .padding(Look.Space.small)
+                }
+            }
+        }
+    }
+
+    private static var fnKeyDoesNothing: Bool {
+        // "Press 🌐 key to": 0 is Do Nothing.
+        UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int == 0
     }
 
     private var usage: String {
@@ -198,15 +368,46 @@ struct DictationHomeView: View {
 
     @ViewBuilder
     private var stats: some View {
-        let _ = controller.historyRevision
-        if let stats = try? controller.history?.stats(), stats.dictations > 0 {
-            Section("This Week") {
-                LabeledContent("Words dictated", value: stats.wordsThisWeek.formatted())
-                LabeledContent("Speaking speed", value: "\(stats.wordsPerMinute) words a minute")
-                LabeledContent("Time saved over typing", value: "\(stats.minutesSaved) minutes")
+        if let stats = weekStats, stats.dictations > 0 {
+            DictationBlock("This Week", trailing: {
                 Button("Show History") { model.dictationSection = .history }
+                    .buttonStyle(.link)
+            }) {
+                let tiles = [
+                    (stats.wordsThisWeek.formatted(), "words dictated", "text.word.spacing"),
+                    ("\(stats.wordsPerMinute)", "words a minute", "gauge.with.dots.needle.67percent"),
+                    ("\(stats.minutesSaved)", "minutes saved over typing", "clock"),
+                ]
+                // Side by side when they fit; stacked at large text sizes (Dynamic Type).
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(tiles.indices, id: \.self) { index in
+                            if index > 0 { Divider().padding(.vertical, Look.Space.medium) }
+                            statTile(tiles[index].0, tiles[index].1, tiles[index].2)
+                        }
+                    }
+                    VStack(spacing: 0) {
+                        ForEach(tiles.indices, id: \.self) { index in
+                            if index > 0 { Divider() }
+                            statTile(tiles[index].0, tiles[index].1, tiles[index].2)
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private func statTile(_ value: String, _ label: String, _ symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: Look.Space.tight) {
+            Image(systemName: symbol).foregroundStyle(.tint).accessibilityHidden(true)
+            Text(value)
+                .font(.system(.title, design: .rounded, weight: .bold))
+                .monospacedDigit()
+            Text(label).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Look.Space.large)
+        .accessibilityElement(children: .combine)
     }
 
     private func chooseFile() {
@@ -224,6 +425,48 @@ struct DictationHomeView: View {
                 fileStatus = error.localizedDescription
             }
         }
+    }
+}
+
+/// A titled group on a feature page: a heading above a rounded card.
+struct DictationBlock<Content: View, Trailing: View>: View {
+    let title: String
+    let footer: String?
+    let trailing: Trailing
+    let content: Content
+
+    init(_ title: String, footer: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.footer = footer
+        self.trailing = trailing()
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Look.Space.small) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                trailing
+            }
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: Look.Radius.tile + 2, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Look.Radius.tile + 2, style: .continuous)
+                        .strokeBorder(.separator.opacity(0.6), lineWidth: 1)
+                }
+            if let footer {
+                Text(footer).font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+extension DictationBlock where Trailing == EmptyView {
+    init(_ title: String, footer: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title, footer: footer, trailing: { EmptyView() }, content: content)
     }
 }
 

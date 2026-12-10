@@ -16,16 +16,64 @@ struct DictationHistoryView: View {
     @State private var wording: String?
     @State private var word = ""
     @State private var retryStatus: String?
+    // Loaded off the main thread when something changes, never inside `body`.
+    // The page shows at once, then fills in a screenful at a time as you scroll.
+    @State private var entries: [DictationEntry] = []
+    @State private var weekStats: DictationStats?
+    @State private var hasMore = false
+    @State private var isLoading = true
+    @State private var target = DictationHistoryView.pageSize
+    @State private var generation = 0
+
+    private static let pageSize = 15
+
+    /// Fetches the first `target` entries and the statistics in the background.
+    /// A newer request makes an older one that is still running be ignored.
+    private func reload() {
+        generation += 1
+        let current = generation
+        let search = query, starred = starredOnly, count = target
+        guard let history = controller.history else {
+            entries = []; hasMore = false; isLoading = false
+            return
+        }
+        isLoading = true
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                (
+                    (try? history.entries(matching: search, starredOnly: starred, limit: count + 1)) ?? [],
+                    try? history.stats()
+                )
+            }.value
+            guard current == generation else { return }
+            hasMore = result.0.count > count
+            entries = Array(result.0.prefix(count))
+            weekStats = result.1
+            isLoading = false
+        }
+    }
+
+    private func loadMore() {
+        guard hasMore, !isLoading else { return }
+        target += Self.pageSize
+        reload()
+    }
+
+    private func resetAndReload() {
+        target = Self.pageSize
+        reload()
+    }
 
     var body: some View {
-        let _ = controller.historyRevision
-        let _ = controller.failedRevision
         let failed = controller.failedRecordings
-        let entries = (try? controller.history?.entries(matching: query, starredOnly: starredOnly, limit: 300)) ?? []
+        let shown = entries
         let filtering = starredOnly || !query.isEmpty
 
         Group {
-            if entries.isEmpty, failed.isEmpty {
+            if isLoading, shown.isEmpty {
+                ProgressView("Loading…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if shown.isEmpty, failed.isEmpty {
                 empty(filtering: filtering)
             } else {
                 Form {
@@ -36,18 +84,36 @@ struct DictationHistoryView: View {
                             if let retryStatus { Text(retryStatus).foregroundStyle(.secondary) }
                         }
                     }
-                    ForEach(grouped(entries), id: \.day) { group in
+                    ForEach(grouped(shown), id: \.day) { group in
                         Section(Self.title(of: group.day)) {
                             ForEach(group.entries) { row($0) }
                         }
                     }
-                    if entries.isEmpty, filtering {
+                    if hasMore {
+                        // Scrolling to the end asks for the next few. Recreated
+                        // after each load, so a short list keeps filling.
+                        HStack(spacing: Look.Space.small) {
+                            ProgressView().controlSize(.small)
+                            Text("Loading more…").foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .id(entries.count)
+                        .onScrollVisibilityChange(threshold: 0.1) { visible in
+                            if visible { loadMore() }
+                        }
+                    }
+                    if shown.isEmpty, filtering {
                         Text("No matching dictations.").foregroundStyle(.secondary)
                     }
                 }
                 .formStyle(.grouped)
             }
         }
+        .onAppear(perform: reload)
+        .onChange(of: controller.historyRevision) { reload() }
+        .onChange(of: controller.failedRevision) { reload() }
+        .onChange(of: query) { resetAndReload() }
+        .onChange(of: starredOnly) { resetAndReload() }
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
         .toolbar {
             ToolbarItem {
@@ -86,7 +152,7 @@ struct DictationHistoryView: View {
 
     @ViewBuilder
     private var statistics: some View {
-        if let stats = try? controller.history?.stats(), stats.dictations > 0 {
+        if let stats = weekStats, stats.dictations > 0 {
             Section("Statistics") {
                 LabeledContent("Words today", value: stats.wordsToday.formatted())
                 LabeledContent("Words this week", value: stats.wordsThisWeek.formatted())

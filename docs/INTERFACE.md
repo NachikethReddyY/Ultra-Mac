@@ -11,7 +11,7 @@ on macOS.
 | Settings | A separate window on ⌘, with toolbar panes (General, Permissions), titled after the pane, reopening on the last one. |
 | Main window | System title bar and toolbar. A sidebar with one row per feature; a feature with several pages, such as Dictation, switches them inside its panel. Search fields in the toolbar. |
 | Features | Every feature, Dictation included, is treated alike: one sidebar row and one entry in the menu bar menu. All Features reads like an app store: a large title, a section per category, and two-column cells with an app-style icon, name, summary and a Get or Open pill. Hairline dividers separate rows. |
-| Pages | Grouped forms with standard controls, system colors and text styles. A feature's switch, settings, shortcuts, then removal. |
+| Pages | Grouped forms with standard controls, system colors and text styles. A feature's switch, settings, shortcuts, then removal. A feature's Overview is a header (icon, title, status, switch) over titled cards (setup, practice, stats); stat tiles stack at large text sizes, and the cards dim while the feature is off. |
 | Lists | Per-row commands in a More menu and the context menu. The dictionary is a two-column table. |
 | Alerts | Destructive actions ask first; the destructive button is never the default. |
 | Permissions | Asked for when a feature or a button needs them, never at launch. |
