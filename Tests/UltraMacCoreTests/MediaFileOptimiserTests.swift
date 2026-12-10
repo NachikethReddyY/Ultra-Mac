@@ -18,8 +18,12 @@ import Testing
         writer.add(input)
         guard writer.startWriting() else { throw CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
+        let deadline = ContinuousClock.now + .seconds(20)
         for index in 0..<frames {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            while !input.isReadyForMoreMediaData {
+                if ContinuousClock.now > deadline { throw CocoaError(.fileWriteUnknown) }
+                try await Task.sleep(for: .milliseconds(5))
+            }
             var buffer: CVPixelBuffer?
             _ = CVPixelBufferCreate(kCFAllocatorDefault, 320, 240, kCVPixelFormatType_32BGRA, nil, &buffer)
             guard let pixels = buffer else { throw CocoaError(.fileWriteUnknown) }
@@ -71,7 +75,10 @@ import Testing
         }
     }
 
-    @Test func videoBecomesHEVCWithSameDuration() async throws {
+    /// Hardware video encoders are missing on virtual CI runners, where the writer never
+    /// becomes ready and the test would hang forever, so it only runs on a real Mac.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] == nil, "needs a hardware video encoder"))
+    func videoBecomesHEVCWithSameDuration() async throws {
         let tree = try TempTree("media")
         defer { tree.remove() }
         let input = tree.url("clip.mov")

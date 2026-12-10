@@ -4,9 +4,14 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Select Swift
@@ -15,3 +20,4 @@ jobs:
         run: swift build
       - name: Test
         run: swift test
+        timeout-minutes: 20
