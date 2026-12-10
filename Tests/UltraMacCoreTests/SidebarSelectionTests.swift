@@ -20,4 +20,20 @@ struct SidebarSelectionTests {
         #expect(SidebarItem.resolved(.module("dictation"), installedIDs: ["dictation"]) == .module("dictation"))
         #expect(SidebarItem.resolved(.module("dictation"), installedIDs: ["poke"]) == .features)
     }
+
+    @Test func testCleanerModuleOpensCheckup() {
+        #expect(SidebarItem.resolved(.module("cleaner"), installedIDs: ["cleaner"]) == .cleaner(.checkup))
+    }
+
+    @Test func testUninstalledCleanerModuleFallsBackToFeatures() {
+        #expect(SidebarItem.resolved(.module("cleaner"), installedIDs: []) == .features)
+    }
+
+    @Test func testCleanerPageKeepsItsSelectionWhenInstalled() {
+        #expect(SidebarItem.resolved(.cleaner(.performance), installedIDs: ["cleaner"]) == .cleaner(.performance))
+    }
+
+    @Test func testCleanerPageFallsBackToFeaturesWhenNotInstalled() {
+        #expect(SidebarItem.resolved(.cleaner(.performance), installedIDs: ["poke"]) == .features)
+    }
 }

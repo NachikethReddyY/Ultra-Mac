@@ -164,10 +164,22 @@ public enum ModuleCatalog {
         id: optimiserID,
         name: "Optimiser",
         symbol: "arrow.down.right.and.arrow.up.left.circle",
-        summary: "Shrinks, converts and cleans images that land in folders you choose, in the background, and shows what it saved.",
+        summary: "Shrinks, converts and cleans images that land in folders you choose, optimises whole folders of images, PDFs, videos and documents on demand, and shows what it saved.",
         category: .files,
         enabledByDefault: true,
         factory: { _ in OptimiserModule() }
+    )
+
+    public static let cleanerID = CleanerModule.moduleID
+
+    public static let cleaner = ModuleCatalogEntry(
+        id: cleanerID,
+        name: "Cleaner",
+        symbol: "bubbles.and.sparkles",
+        summary: CleanerModule.summaryText,
+        category: .files,
+        enabledByDefault: false,
+        factory: { _ in CleanerModule() }
     )
 
     public static let wallpaperID = "wallpaper"
@@ -202,7 +214,7 @@ public enum ModuleCatalog {
     )
 
     /// Every available feature. IDs are unique.
-    public static var all: [ModuleCatalogEntry] { [dictation, poke, hyper, clipboard, emoji, writing, screenshot, optimiser, wallpaper, lidFold] }
+    public static var all: [ModuleCatalogEntry] { [dictation, poke, hyper, clipboard, emoji, writing, screenshot, optimiser, cleaner, wallpaper, lidFold] }
 
     /// The catalog entry with `id`, if any.
     public static func entry(id: String) -> ModuleCatalogEntry? {

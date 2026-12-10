@@ -10,6 +10,7 @@ struct OptimiserSettingsView: View {
         if service.settings.rules.isEmpty { welcome }
         if !service.settings.rules.isEmpty || !service.recent.isEmpty { savings }
         OptimiserRulesView(service: service)
+        OptimiserBatchSection(model: service.batch)
         recent
     }
 
@@ -22,7 +23,7 @@ struct OptimiserSettingsView: View {
                 Button("Add Folder…") { OptimiserRulesView.addFolder(to: service) }
             }
         } footer: {
-            Text("Optimised images replace the originals. No copy is kept.")
+            Text("Watched folders replace originals with no copy kept. Optimise a Folder keeps a backup unless you turn it off.")
         }
     }
 

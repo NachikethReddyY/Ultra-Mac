@@ -24,6 +24,11 @@ public final class OptimiserService {
     private var watchedFolderCount = 0
 
     public let settings: OptimiserSettings
+    /// The "Optimise a Folder" sheet's state. One instance for the app's life, so its last run survives the sheet closing.
+    @ObservationIgnored public private(set) lazy var batch = OptimiserBatchModel(
+        runner: BatchRunner(optimisers: BatchOptimisers.standard()),
+        onRecords: { [weak self] records in self?.recordBatch(records) }
+    )
     @ObservationIgnored private let ledger: LedgerStore
     @ObservationIgnored private let queue: OptimiserQueue
     @ObservationIgnored private let readConstraint: @Sendable () -> PowerConstraint?
@@ -385,6 +390,15 @@ public final class OptimiserService {
         settings.skipCounts = [:]
         let ledger = ledger
         Task { await ledger.clear() }
+    }
+
+    /// Adds folder-batch results to the history and the ledger.
+    public func recordBatch(_ records: [SavingsRecord]) {
+        guard !records.isEmpty else { return }
+        recent.insert(contentsOf: records.reversed(), at: 0)
+        if recent.count > LedgerStore.maxRecords { recent.removeLast(recent.count - LedgerStore.maxRecords) }
+        let ledger = ledger
+        Task { for record in records { await ledger.append(record) } }
     }
 
     /// Lets the queue's jobs reach the service, which does not exist yet when the queue is made.

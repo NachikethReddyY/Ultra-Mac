@@ -67,6 +67,10 @@ In priority order:
   (`Optimiser/Service/OptimiserQueue.swift`), it catches up on files from the
   last week after it was off, and its page shows statistics
   (`Optimiser/Dashboard/OptimiserStats.swift`, `SavingsSummary.swift`).
+- Today: folder batch mode (`Optimiser/Batch/`, `Optimiser/UI/OptimiserBatchView.swift`).
+  Optimise a Folder on the Optimiser page estimates (a dry run) or optimises
+  images, PDFs, videos, archives and JSON/SVG on demand, replaces only smaller
+  results, keeps backups unless turned off, and can restore the originals.
 
 ### Emoji and symbol search
 - [x] Extremely fast emoji search.
@@ -121,8 +125,20 @@ In priority order:
 - [ ] Statistics on what the automations did.
 
 ### Mac cleaner and app cleaner
-- [ ] "Clean my Mac": find junk files and remove them.
-- [ ] App cleaner.
+- [x] "Clean my Mac": find junk files and remove them.
+- [x] App cleaner.
+- Today: `Cleaner/`, a user-space module with a sidebar section of eight
+  pages (⌘1–⌘8): Checkup (one scan, a card per area with findings),
+  Cleanup (junk by risk), Protection (not an antivirus), Performance
+  (memory, startup items, maintenance), Applications (uninstaller with
+  leftovers, updates, orphans), Clutter (large and old, duplicates,
+  similar photos), Disk Analyzer (sunburst and treemap) and Settings.
+  Removal always goes through `Cleaner/Safety/DeletionEngine.swift` after a
+  review list: items move to the Trash with Undo. Not in v1: a privileged
+  helper, `/Library` caches, system logs, shell commands (`brew`, `simctl`,
+  Docker), disabling startup items, and "freed RAM" claims. Still to check by
+  hand: scans with and without Full Disk Access, Review, Dry Run, Move to
+  Trash, Undo, uninstalling a throwaway app, treemap keys and VoiceOver.
 
 ### DMG installer
 - [ ] Opening a DMG shows a pop-up instead of the drag-to-Applications
@@ -413,11 +429,11 @@ and prices are in [docs/APPS.md](docs/APPS.md).
 
 #### Mole (cleaner)
 
-- [ ] Clean caches, leftovers, installers, system data, Trash, with review
+- [x] Clean caches, leftovers, installers, system data, Trash, with review
 - [ ] Cleanup of AI tool versions, caches, sessions, models
 - [ ] App updates (App Store, Sparkle, Electron, Homebrew), startup items
-- [ ] Full uninstall with leftovers; maintenance tasks
-- [ ] Disk treemap with drill-down
+- [x] Full uninstall with leftovers; maintenance tasks
+- [x] Disk treemap with drill-down
 - [ ] Live CPU, memory, GPU, disk, network, battery, thermals, fans, processes
 - [ ] Menu bar HUD, camera/mic privacy check, clean-screen lock, keep screen
       on
@@ -534,6 +550,44 @@ and prices are in [docs/APPS.md](docs/APPS.md).
       Spotify, Apple Music Controls, Kaset, Lyrics
 - [ ] Add-ons, other: Weather, Thunderstorm, Stocks & Crypto, Sales, Xcode
       Builds, Devly, Pixpaw, Droppy Cloud
+
+## Cleaner redesign
+
+- [ ] Sidebar: Cleaner section with eight rows; ⌘1–⌘8 switch; section
+      collapses and remembers; badges appear only after a scan; All Features →
+      Open on Cleaner lands on Checkup with the row highlighted.
+- [ ] Checkup: idle hero looks polished in Light and Dark Mode and with a
+      different accent color; Run Checkup animates the ring and orb; areas tick
+      off; cards appear staggered; only areas with findings get a card; the
+      clean-areas line reads naturally; clicking a card opens its page; VoiceOver
+      hears the finish announcement.
+- [ ] Cleanup: grouped rows, no "Nothing found" tiles; the group checkbox shows a
+      dash when partly selected and VoiceOver says "mixed"; Review → Dry Run →
+      Move to Trash → Undo works; Empty Trash Items asks first.
+- [ ] Protection: on a clean Mac shows "All Clear" with the not-an-antivirus
+      note and the XProtect version; with a test plist placed in
+      `~/Library/LaunchAgents` that points to `/tmp/x` it shows "Worth a Look",
+      Move to Trash… works and Undo puts it back.
+- [ ] Performance: numbers match Activity Monitor roughly (CPU, memory); Quit…
+      asks first and the app quits politely; links open the right System
+      Settings panes; nothing claims to free memory.
+- [ ] Applications: at least one Sparkle app shows a correct status; an App
+      Store app's "Update" opens its App Store page; turning off "Check for app
+      updates online" makes everything "Unknown" with the reason; Uninstall…
+      sheet works end to end on a throwaway app.
+- [ ] Clutter: duplicates, similar images and large files are collapsible;
+      "Select All but Newest" works; the last copy is never removable.
+- [ ] Disk Analyzer: Home and Macintosh HD scans; sunburst and treemap both
+      draw; hover, drill in/out, breadcrumb, ⌘[; protected items are locked;
+      capacity bar shows Scanned / Hidden / Purgeable / Free and totals match
+      Finder's Get Info within a few GB; Review and Remove… removes and the map
+      rescans.
+- [ ] Accessibility pass: Reduce Motion (no tilt, no drift, opacity-only
+      transitions), Reduce Transparency (no blur/glass, solid cards), Increase
+      Contrast (orb rims and card borders visible), VoiceOver through every
+      page, Full Keyboard Access reaches every button.
+- [ ] UI performance: with the Cleaner idle, Ultra Mac uses ~0 % CPU in
+      Activity Monitor (no idle animation).
 
 ## Next step
 

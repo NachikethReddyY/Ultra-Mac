@@ -3,6 +3,7 @@ import SwiftUI
 /// The main window: a sidebar of features and the selected page.
 public struct MainView: View {
     private let model: LauncherModel
+    @AppStorage("funmac.cleaner.sidebarExpanded") private var cleanerExpanded = true
 
     public init(model: LauncherModel) {
         self.model = model
@@ -22,12 +23,37 @@ public struct MainView: View {
                         }
                     }
                 }
+                if model.row(CleanerModule.moduleID) != nil {
+                    Section("Cleaner", isExpanded: $cleanerExpanded) {
+                        ForEach(CleanerPage.allCases) { page in
+                            Label(page.title, systemImage: page.symbol)
+                                .badge(cleanerBadge(page))
+                                .tag(SidebarItem.cleaner(page))
+                        }
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
         } detail: {
             detail
                 .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    /// Sidebar badges for the Cleaner pages. Only shown once a scan has produced something to count.
+    private func cleanerBadge(_ page: CleanerPage) -> Text? {
+        let service = CleanerService.shared
+        let count: Int
+        switch page {
+        case .cleanup:
+            guard service.junkPhase.isDone, service.junkTotalBytes > 0 else { return nil }
+            return Text(CleanerFormat.bytes(service.junkTotalBytes))
+        case .protection: count = service.protectionFindings.count
+        case .performance: count = service.performance.tasks.count
+        case .applications: count = service.updates.available.count
+        default: return nil
+        }
+        return count > 0 ? Text("\(count)") : nil
     }
 
     private var selection: Binding<SidebarItem?> {
@@ -37,7 +63,7 @@ public struct MainView: View {
         )
     }
 
-    /// Installed features, in catalog category order.
+    /// Installed features, in catalog category order. The Cleaner has its own section.
     private var features: [HubModel.InstalledRow] {
         let order = ModuleCategory.allCases
         func rank(_ id: String) -> Int {
@@ -45,6 +71,7 @@ public struct MainView: View {
         }
         return model.hub.installedRows
             .enumerated()
+            .filter { $0.element.id != CleanerModule.moduleID }
             .sorted { (rank($0.element.id), $0.offset) < (rank($1.element.id), $1.offset) }
             .map(\.element)
     }
@@ -61,6 +88,8 @@ public struct MainView: View {
                 ModuleDetailView(model: model, moduleID: id)
                     .id(id)
             }
+        case .cleaner(let page):
+            CleanerFeatureView(model: model, service: .shared, page: page)
         }
     }
 }
