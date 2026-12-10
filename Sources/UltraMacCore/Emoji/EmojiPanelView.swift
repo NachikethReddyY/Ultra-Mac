@@ -141,19 +141,12 @@ struct EmojiPanelView: View {
 
     private func cell(_ record: EmojiRecord, index: Int, side: CGFloat) -> some View {
         let selected = index == model.selection.index
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Text(record.character)
             .font(.system(size: side * 0.5))
             .minimumScaleFactor(0.4)
             .lineLimit(1)
             .frame(width: side, height: side)
-            .background {
-                shape.fill(selected ? AnyShapeStyle(Color.accentColor.opacity(0.22)) : AnyShapeStyle(.quinary))
-            }
-            .overlay {
-                if selected { shape.strokeBorder(Color.primary.opacity(0.75), lineWidth: 2) }
-            }
-            .contentShape(shape)
+            .lookTile(selected: selected)
             .onTapGesture { model.select(index: index) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { model.perform(.paste, on: record) })
             .contextMenu { EmojiContextMenu(record: record, model: model) }
@@ -208,7 +201,7 @@ struct EmojiPanelView: View {
                 ProgressView().controlSize(.small)
                 Text("Preparing… esc cancels").lineLimit(1)
             } else if let notice = gifs.notice {
-                Text(notice).foregroundStyle(.red).lineLimit(2)
+                Text(notice).foregroundStyle(Look.Status.error).lineLimit(2)
             } else if gifs.pageFailed {
                 Text("Couldn't load more.").lineLimit(1)
                 Button("Try Again") { gifs.retry() }
@@ -267,7 +260,7 @@ struct EmojiPanelView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .frame(minWidth: 18, minHeight: 18)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: Look.Radius.row))
                         .accessibilityHidden(true)
                 }
             }

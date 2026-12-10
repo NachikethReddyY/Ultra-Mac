@@ -10,7 +10,7 @@ on macOS.
 | App menus | While a window is open: the standard Ultra Mac, File, Edit, View, Window and Help menus, so ⌘C, ⌘V, ⌘W and ⌘, work. |
 | Settings | A separate window on ⌘, with toolbar panes (General, Permissions), titled after the pane, reopening on the last one. |
 | Main window | System title bar and toolbar. A sidebar with one row per feature; a feature with several pages, such as Dictation, switches them inside its panel. Search fields in the toolbar. |
-| Features | Every feature, Dictation included, is treated alike: one sidebar row and one entry in the menu bar menu. |
+| Features | Every feature, Dictation included, is treated alike: one sidebar row and one entry in the menu bar menu. All Features reads like an app store: a large title, a section per category, and two-column cells with an app-style icon, name, summary and a Get or Open pill. Hairline dividers separate rows. |
 | Pages | Grouped forms with standard controls, system colors and text styles. A feature's switch, settings, shortcuts, then removal. |
 | Lists | Per-row commands in a More menu and the context menu. The dictionary is a two-column table. |
 | Alerts | Destructive actions ask first; the destructive button is never the default. |
@@ -22,6 +22,7 @@ on macOS.
 | Style editor | Preview on the left, inspector on the right (backdrop, size, frame, shadow, corners). Copy (⌘C) copies the picture, Save… (⌘S) writes it to a file, Done (Return) closes. Save as New Style…, Rename… and Delete… sit in the inspector; Delete asks first. |
 | Writing panel | Opened by ⌃⌥G (check) or ⌃⌥R (rewrite) on the selected text, with a Check and Rewrite tab. Return replaces the text in the front app, ⌘C copies it, ⌘1/⌘2 switch tabs, numbers apply a suggestion (check) or choose a tone (rewrite), ⌥⌘F runs Fix All, Escape closes. Arrows and Tab move between issues. A rewrite is always shown first and never applied without a button. |
 | Underlines | Click-through squiggles (red spelling, green grammar) drawn over the front app, hidden while scrolling or typing and back after a pause. The suggestion card appears when the caret enters a flagged word and never takes the keyboard, so the app being typed in keeps its caret. |
+| Look | One set of values in `Sources/UltraMacCore/UI/Look.swift`, used by every custom surface. Corner radii: 6 for rows, keys and chips, 10 for tiles and cards, 13 for app-style icons, 20 for floating panels. Lists take the system selection color; tiles and cards take an accent tint with a 2-point outline when chosen. Red means spelling or an error, green means grammar. Type uses text styles, never fixed sizes. A new surface takes these values rather than its own numbers. |
 
 Feature-specific surfaces that are their own thing, such as Poke's pointer,
 the clothesline and Lid Fold's effect, keep their look; their menus are

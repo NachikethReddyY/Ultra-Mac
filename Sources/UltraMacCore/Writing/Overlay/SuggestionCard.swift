@@ -21,7 +21,7 @@ enum CardPlacement {
 /// keyboard, so the app being typed in keeps its caret.
 @MainActor
 public final class SuggestionCardController: SuggestionCardPresenting {
-    private static let cornerRadius: CGFloat = 12
+    private static let cornerRadius: CGFloat = Look.Radius.tile
 
     private var panel: NSPanel?
 

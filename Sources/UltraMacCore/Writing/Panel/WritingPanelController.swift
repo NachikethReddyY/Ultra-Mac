@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 final class WritingPanelController: NSObject, NSWindowDelegate {
     static let size = NSSize(width: 640, height: 440)
-    static let cornerRadius: CGFloat = 20
+    static let cornerRadius: CGFloat = Look.Radius.panel
 
     private var panel: KeyablePanel?
     private var keyMonitor: Any?

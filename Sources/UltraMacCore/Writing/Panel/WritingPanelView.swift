@@ -115,7 +115,7 @@ struct WritingPanelView: View {
         for issue in model.issues {
             guard let range = Range(issue.span.nsRange, in: text) else { continue }
             text[range].underlineStyle = Text.LineStyle(
-                pattern: .solid, color: issue.kind == .spelling ? .red : .green
+                pattern: .solid, color: issue.kind == .spelling ? Look.Status.spelling : Look.Status.grammar
             )
             if issue.id == model.selectedIssueID {
                 text[range].backgroundColor = Color.accentColor.opacity(increasedContrast ? 0.45 : 0.22)
@@ -154,11 +154,10 @@ struct WritingPanelView: View {
 
     private func row(_ issue: WritingIssue) -> some View {
         let selected = issue.id == model.selectedIssueID
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Circle()
-                    .fill(issue.kind == .spelling ? Color.red : Color.green)
+                    .fill(issue.kind == .spelling ? Look.Status.spelling : Look.Status.grammar)
                     .frame(width: 7, height: 7)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -204,17 +203,9 @@ struct WritingPanelView: View {
                 }
             }
         }
-        .padding(8)
+        .padding(Look.Space.small)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            shape.fill(selected ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.quinary))
-        }
-        .overlay {
-            if increasedContrast {
-                shape.strokeBorder(Color.primary.opacity(selected ? 0.8 : 0.35), lineWidth: selected ? 2 : 1)
-            }
-        }
-        .contentShape(shape)
+        .lookTile(selected: selected, highContrast: increasedContrast)
         .onTapGesture { model.selectedIssueID = issue.id }
         .contextMenu { issueActions(issue) }
     }
@@ -244,7 +235,6 @@ struct WritingPanelView: View {
 
     private func toneButton(_ tone: RewriteTone, number: Int) -> some View {
         let chosen = isShowing(tone)
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return Button {
             model.rewrite(tone)
         } label: {
@@ -256,15 +246,7 @@ struct WritingPanelView: View {
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 30)
-            .background {
-                shape.fill(chosen ? AnyShapeStyle(Color.accentColor.opacity(0.25)) : AnyShapeStyle(.quinary))
-            }
-            .overlay {
-                if chosen || increasedContrast {
-                    shape.strokeBorder(Color.primary.opacity(chosen ? 0.75 : 0.35), lineWidth: chosen ? 2 : 1)
-                }
-            }
-            .contentShape(shape)
+            .lookTile(selected: chosen, highContrast: increasedContrast)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])

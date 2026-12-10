@@ -86,7 +86,7 @@ struct StyleEditorView: View {
             if model.isSlow {
                 ProgressView()
                     .padding(12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Look.Radius.tile))
             }
         }
         .padding(16)

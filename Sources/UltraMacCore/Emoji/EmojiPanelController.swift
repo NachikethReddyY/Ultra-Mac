@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 final class EmojiPanelController: NSObject, NSWindowDelegate {
     static let size = NSSize(width: 640, height: 440)
-    private static let cornerRadius: CGFloat = 20
+    private static let cornerRadius: CGFloat = Look.Radius.panel
 
     private var panel: KeyablePanel?
     private var keyMonitor: Any?
