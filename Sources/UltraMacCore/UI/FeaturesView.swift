@@ -1,9 +1,14 @@
 import SwiftUI
 
-/// Every feature the app can install, grouped by category, with a search
-/// field. All state changes go through `HubModel`.
+/// Every feature the app can install, laid out like an app store: a large
+/// title, a section per category, and a two-column list of cells with an
+/// icon, a name and summary, and a Get or Open pill. All state changes go
+/// through `HubModel`.
 struct FeaturesView: View {
     let model: LauncherModel
+
+    /// Two columns once the window is wide enough, one when it is narrow.
+    private let columns = [GridItem(.adaptive(minimum: 320), spacing: 32, alignment: .top)]
 
     var body: some View {
         let rows = Dictionary(uniqueKeysWithValues: model.hub.libraryRows.map { ($0.id, $0) })
@@ -13,16 +18,27 @@ struct FeaturesView: View {
             if sections.isEmpty {
                 ContentUnavailableView.search(text: model.featuresQuery)
             } else {
-                Form {
-                    ForEach(sections, id: \.0) { category, entries in
-                        Section(category.title) {
-                            ForEach(entries.compactMap { rows[$0.id] }) { row in
-                                featureRow(row)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 40) {
+                        Text("All Features")
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(sections, id: \.0) { category, entries in
+                            VStack(alignment: .leading, spacing: Look.Space.medium) {
+                                Text(category.title)
+                                    .font(.title2.bold())
+                                    .accessibilityAddTraits(.isHeader)
+                                LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
+                                    ForEach(entries.compactMap { rows[$0.id] }) { row in
+                                        featureCell(row, category: category)
+                                    }
+                                }
                             }
                         }
                     }
+                    .padding(32)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .formStyle(.grouped)
             }
         }
         .searchable(
@@ -32,37 +48,65 @@ struct FeaturesView: View {
         .navigationTitle("All Features")
     }
 
-    private func featureRow(_ row: HubModel.LibraryRow) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: row.symbol)
-                .font(.title2)
-                .foregroundStyle(.tint)
-                .frame(width: 30)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.name)
-                Text(row.summary)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    private func featureCell(_ row: HubModel.LibraryRow, category: ModuleCategory) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: Look.Space.medium) {
+                FeatureIcon(symbol: row.symbol, tint: Self.tint(for: category))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                    Text(row.summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: Look.Space.small)
+                actionPill(row)
             }
-            Spacer(minLength: 12)
-            if row.isInstalled {
-                Button("Open") { model.sidebarSelection = .module(row.id) }
-                    .accessibilityLabel("Open \(row.name)")
-            } else {
-                Button("Install") { model.hub.install(id: row.id) }
-                    .accessibilityLabel("Install \(row.name)")
-            }
+            .padding(.vertical, 12)
+            Divider()
         }
-        .padding(.vertical, 2)
+        .contentShape(Rectangle())
         .contextMenu {
             if row.isInstalled {
                 Button("Open") { model.sidebarSelection = .module(row.id) }
                 Button("Remove…") { remove(row) }
             } else {
-                Button("Install") { model.hub.install(id: row.id) }
+                Button("Get") { model.hub.install(id: row.id) }
             }
+        }
+    }
+
+    /// The pill on the right: Get for a feature not yet installed, Open for one that is.
+    private func actionPill(_ row: HubModel.LibraryRow) -> some View {
+        Button {
+            if row.isInstalled {
+                model.sidebarSelection = .module(row.id)
+            } else {
+                model.hub.install(id: row.id)
+            }
+        } label: {
+            Text(row.isInstalled ? "Open" : "Get")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, Look.Space.large)
+                .padding(.vertical, Look.Space.tight)
+                .background(.quinary, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+        .accessibilityLabel(row.isInstalled ? "Open \(row.name)" : "Get \(row.name)")
+    }
+
+    /// One accent per category, so related features look related.
+    private static func tint(for category: ModuleCategory) -> Color {
+        switch category {
+        case .voice: .blue
+        case .keyboard: .purple
+        case .pointer: .orange
+        case .fun: .pink
+        case .files: .teal
         }
     }
 
@@ -71,5 +115,26 @@ struct FeaturesView: View {
             "Remove \(row.name)?", "It stops and leaves the sidebar. Its settings are kept.", action: "Remove"
         ) else { return }
         model.hub.remove(id: row.id)
+    }
+}
+
+/// The app-icon-style tile at the start of a cell: a white symbol on a
+/// gradient in the category's color.
+private struct FeatureIcon: View {
+    let symbol: String
+    let tint: Color
+
+    private static let side: CGFloat = 56
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 26, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: Self.side, height: Self.side)
+            .background(
+                LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: Look.Radius.icon, style: .continuous)
+            )
+            .accessibilityHidden(true)
     }
 }

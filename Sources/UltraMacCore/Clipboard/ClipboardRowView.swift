@@ -42,7 +42,7 @@ struct ClipboardRowView: View {
         .foregroundStyle(isSelected ? Color.white : Color.primary)
         .background(
             isSelected ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 6)
+            in: RoundedRectangle(cornerRadius: Look.Radius.row)
         )
         .contentShape(Rectangle())
     }
