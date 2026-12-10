@@ -46,6 +46,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // Lets SwiftUI put the page's title, search field and buttons in the
         // window's own title bar and toolbar.
         host.sceneBridgingOptions = [.title, .toolbars]
+        // The window has its own size and minimum. Without this the hosting view
+        // measures the page's ideal size on every layout, which makes switching
+        // pages slow once a page is tall.
+        host.sizingOptions = []
         let window = NSWindow(contentViewController: host)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.toolbarStyle = .unified
