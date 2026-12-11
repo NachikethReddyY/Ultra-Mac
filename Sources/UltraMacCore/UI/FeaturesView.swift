@@ -1,14 +1,11 @@
 import SwiftUI
 
-/// Every feature the app can install, laid out like an app store: a large
-/// title, a section per category, and a two-column list of cells with an
-/// icon, a name and summary, and a Get or Open pill. All state changes go
+/// Every feature the app can install, as a grouped list in the style of
+/// System Settings: a section per category, and a row per feature with its
+/// icon, name and summary, and a Get or Open button. All state changes go
 /// through `HubModel`.
 struct FeaturesView: View {
     let model: LauncherModel
-
-    /// Two columns once the window is wide enough, one when it is narrow.
-    private let columns = [GridItem(.adaptive(minimum: 320), spacing: 32, alignment: .top)]
 
     var body: some View {
         let rows = Dictionary(uniqueKeysWithValues: model.hub.libraryRows.map { ($0.id, $0) })
@@ -18,60 +15,56 @@ struct FeaturesView: View {
             if sections.isEmpty {
                 ContentUnavailableView.search(text: model.featuresQuery)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 40) {
-                        Text("All Features")
-                            .font(.largeTitle.bold())
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(sections, id: \.0) { category, entries in
-                            VStack(alignment: .leading, spacing: Look.Space.medium) {
-                                Text(category.title)
-                                    .font(.title2.bold())
-                                    .accessibilityAddTraits(.isHeader)
-                                LazyVGrid(columns: columns, alignment: .leading, spacing: 0) {
-                                    ForEach(entries.compactMap { rows[$0.id] }) { row in
-                                        featureCell(row, category: category)
-                                    }
-                                }
+                Form {
+                    if model.featuresQuery.isEmpty {
+                        Section {
+                            PaneHeader(
+                                title: "All Features",
+                                summary: "Get only the features you want. Each one adds a row to the sidebar and its commands to the menu bar.",
+                                symbol: "square.grid.2x2",
+                                tint: .gray
+                            )
+                        }
+                    }
+                    ForEach(sections, id: \.0) { category, entries in
+                        Section(category.title) {
+                            ForEach(entries.compactMap { rows[$0.id] }) { row in
+                                featureRow(row, category: category)
                             }
                         }
                     }
-                    .padding(32)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .formStyle(.grouped)
             }
         }
         .searchable(
             text: Binding(get: { model.featuresQuery }, set: { model.featuresQuery = $0 }),
-            placement: .toolbar, prompt: "Search"
+            placement: .toolbar, prompt: "Search Features"
         )
         .navigationTitle("All Features")
     }
 
-    private func featureCell(_ row: HubModel.LibraryRow, category: ModuleCategory) -> some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: Look.Space.medium) {
-                FeatureIcon(symbol: row.symbol, tint: Self.tint(for: category))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-                    Text(row.summary)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: Look.Space.small)
-                actionPill(row)
+    private func featureRow(_ row: HubModel.LibraryRow, category: ModuleCategory) -> some View {
+        HStack(alignment: .center, spacing: Look.Space.medium) {
+            FeatureIcon(symbol: row.symbol, tint: category.tint, side: Look.Icon.cell)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(row.summary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.vertical, 12)
-            Divider()
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Look.Space.medium)
+            actionButton(row)
         }
-        .contentShape(Rectangle())
+        .padding(.vertical, 2)
         .contextMenu {
             if row.isInstalled {
                 Button("Open") { model.sidebarSelection = .module(row.id) }
+                Divider()
                 Button("Remove…") { remove(row) }
             } else {
                 Button("Get") { model.hub.install(id: row.id) }
@@ -79,35 +72,19 @@ struct FeaturesView: View {
         }
     }
 
-    /// The pill on the right: Get for a feature not yet installed, Open for one that is.
-    private func actionPill(_ row: HubModel.LibraryRow) -> some View {
-        Button {
+    /// Get for a feature not yet installed, Open for one that is: a standard
+    /// capsule button, as the App Store uses.
+    private func actionButton(_ row: HubModel.LibraryRow) -> some View {
+        Button(row.isInstalled ? "Open" : "Get") {
             if row.isInstalled {
                 model.sidebarSelection = .module(row.id)
             } else {
                 model.hub.install(id: row.id)
             }
-        } label: {
-            Text(row.isInstalled ? "Open" : "Get")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, Look.Space.large)
-                .padding(.vertical, Look.Space.tight)
-                .background(.quinary, in: Capsule())
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.tint)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
         .accessibilityLabel(row.isInstalled ? "Open \(row.name)" : "Get \(row.name)")
-    }
-
-    /// One accent per category, so related features look related.
-    private static func tint(for category: ModuleCategory) -> Color {
-        switch category {
-        case .voice: .blue
-        case .keyboard: .purple
-        case .pointer: .orange
-        case .fun: .pink
-        case .files: .teal
-        }
     }
 
     private func remove(_ row: HubModel.LibraryRow) {

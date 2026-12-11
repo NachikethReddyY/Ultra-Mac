@@ -66,7 +66,7 @@ struct OptimiserBatchSheet: View {
                 Text("Backups use as much space as the originals until you delete them.")
             }
             if let error = model.errorMessage {
-                Section { Text(error).foregroundStyle(.red) }
+                Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Look.Status.error) }
             }
             if !model.results.isEmpty {
                 summarySection
@@ -74,7 +74,7 @@ struct OptimiserBatchSheet: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 640, height: 560)
+        .frame(minWidth: 560, idealWidth: 640, minHeight: 480, idealHeight: 560)
         .safeAreaInset(edge: .bottom) { bottomBar }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

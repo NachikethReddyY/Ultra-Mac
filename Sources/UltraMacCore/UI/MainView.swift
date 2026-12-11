@@ -12,12 +12,12 @@ public struct MainView: View {
     public var body: some View {
         NavigationSplitView {
             List(selection: selection) {
-                Label("All Features", systemImage: "square.grid.2x2")
+                SidebarLabel(title: "All Features", symbol: "square.grid.2x2", tint: .gray)
                     .tag(SidebarItem.features)
                 if !features.isEmpty {
                     Section("Features") {
                         ForEach(features) { row in
-                            Label(row.name, systemImage: row.symbol)
+                            SidebarLabel(title: row.name, symbol: row.symbol, tint: ModuleCatalog.tint(id: row.id))
                                 .badge(row.isEnabled ? nil : Text("Off"))
                                 .tag(SidebarItem.module(row.id))
                         }
@@ -26,7 +26,7 @@ public struct MainView: View {
                 if model.row(CleanerModule.moduleID) != nil {
                     Section("Cleaner", isExpanded: $cleanerExpanded) {
                         ForEach(CleanerPage.allCases) { page in
-                            Label(page.title, systemImage: page.symbol)
+                            SidebarLabel(title: page.title, symbol: page.symbol, tint: page.tint)
                                 .badge(cleanerBadge(page))
                                 .tag(SidebarItem.cleaner(page))
                         }
@@ -90,6 +90,21 @@ public struct MainView: View {
             }
         case .cleaner(let page):
             CleanerFeatureView(model: model, service: .shared, page: page)
+        }
+    }
+}
+
+/// A sidebar row as in System Settings: a small colored icon tile and a name.
+struct SidebarLabel: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            FeatureIcon(symbol: symbol, tint: tint, side: 20)
         }
     }
 }

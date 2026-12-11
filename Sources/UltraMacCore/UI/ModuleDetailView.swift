@@ -8,11 +8,19 @@ struct ModuleDetailView: View {
 
     var body: some View {
         if let row = model.row(moduleID) {
+            let isOn = model.isEnabledBinding(for: row.id)
             Form {
                 Section {
-                    Toggle(isOn: model.isEnabledBinding(for: row.id)) {
-                        Text(row.name)
-                        Text(row.summary.isEmpty ? ModuleCatalog.entry(id: row.id)?.summary ?? "" : row.summary)
+                    PaneHeader(
+                        title: row.name,
+                        summary: row.summary.isEmpty ? ModuleCatalog.entry(id: row.id)?.summary ?? "" : row.summary,
+                        symbol: row.symbol,
+                        tint: ModuleCatalog.tint(id: row.id),
+                        status: isOn.wrappedValue ? .on : .off
+                    ) {
+                        Toggle(row.name, isOn: isOn)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
                     }
                 }
                 if let settings = model.settingsView(for: row.id) {
@@ -64,7 +72,8 @@ struct ShortcutsSection: View {
                         Menu {
                             options(for: action)
                         } label: {
-                            Image(systemName: "ellipsis.circle")
+                            Label("More", systemImage: "ellipsis.circle")
+                                .labelStyle(.iconOnly)
                         }
                         .menuStyle(.borderlessButton)
                         .menuIndicator(.hidden)

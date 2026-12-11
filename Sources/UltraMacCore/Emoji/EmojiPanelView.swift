@@ -37,7 +37,7 @@ struct EmojiPanelView: View {
                 if gifs != nil { show(.emoji) } else { model.close() }
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.title3.weight(.semibold))
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }

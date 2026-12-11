@@ -21,6 +21,18 @@ extension CleanerArea {
     var tint: Color { CleanerHeroKind(self).tint }
 }
 
+extension CleanerPage {
+    /// The sidebar icon color: the area's color, or gray for Settings.
+    var tint: Color {
+        switch self {
+        case .checkup: CleanerHeroKind.checkup.tint
+        case .diskAnalyzer: CleanerHeroKind.disk.tint
+        case .settings: Color.gray
+        default: area.map { CleanerHeroKind($0).tint } ?? Color.gray
+        }
+    }
+}
+
 /// Sizes shared by the Cleaner screens. Only these numbers, not ad hoc values.
 /// Icons follow the System Settings scale: small in rows and cards, larger in
 /// a page header, largest in an empty or intro state.

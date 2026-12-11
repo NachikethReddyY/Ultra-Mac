@@ -89,11 +89,14 @@ struct GIFGridView: View {
         let selected = index == model.selection.index
         return GIFCell(item: item, loader: model.loader, selected: selected)
             .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous))
             .overlay {
-                if selected { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 3) }
+                if selected {
+                    RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .contentShape(RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous))
             .onTapGesture { model.select(index: index) }
             .simultaneousGesture(TapGesture(count: 2).onEnded { model.perform(.paste, on: item) })
             .contextMenu { GIFContextMenu(item: item, model: model) }

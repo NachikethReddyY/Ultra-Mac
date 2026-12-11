@@ -74,23 +74,18 @@ struct DictationHomeView: View {
     private let refresh = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                hero
-                if !isSetUp { setup }
-                Group {
-                    practiceSection
-                    stats
-                    audioFile
-                }
-                // The rest of the page rests while the feature is off.
-                .disabled(!isOn)
-                .opacity(isOn ? 1 : 0.5)
+        Form {
+            Section { hero }
+            if !isSetUp { setup }
+            Group {
+                practiceSection
+                stats
+                audioFile
             }
-            .padding(32)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
+            // The rest of the page rests while the feature is off.
+            .disabled(!isOn)
         }
+        .formStyle(.grouped)
         .onAppear {
             controller.refreshModelState()
             refreshSystemState()
@@ -124,33 +119,17 @@ struct DictationHomeView: View {
     private var isOn: Bool { model.isEnabledBinding(for: DictationModule.moduleID).wrappedValue }
 
     private var hero: some View {
-        VStack(alignment: .leading, spacing: Look.Space.medium) {
-            heroHeader
-            Text(usage)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var heroHeader: some View {
-        HStack(alignment: .center, spacing: Look.Space.large) {
-            FeatureIcon(symbol: "mic.fill", tint: .blue, side: 72)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Dictation")
-                    .font(.largeTitle.bold())
-                    .accessibilityAddTraits(.isHeader)
-                Label(statusText, systemImage: statusSymbol)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(statusColor)
-            }
-            Spacer(minLength: Look.Space.large)
+        PaneHeader(
+            title: "Dictation",
+            summary: usage,
+            symbol: "mic.fill",
+            tint: ModuleCatalog.tint(id: DictationModule.moduleID),
+            status: PaneStatus(title: statusText, symbol: statusSymbol, color: statusColor)
+        ) {
             Toggle("Dictation", isOn: model.isEnabledBinding(for: DictationModule.moduleID))
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .controlSize(.large)
         }
-        .accessibilityElement(children: .contain)
     }
 
     private var statusText: String {
@@ -159,13 +138,13 @@ struct DictationHomeView: View {
     }
 
     private var statusSymbol: String {
-        if !isOn { return "power" }
+        if !isOn { return "circle" }
         return isSetUp ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
     }
 
     private var statusColor: Color {
         if !isOn { return .secondary }
-        return isSetUp ? .green : .orange
+        return isSetUp ? Look.Status.ready : Look.Status.attention
     }
 
     // MARK: Setup
@@ -180,13 +159,10 @@ struct DictationHomeView: View {
     }
 
     private var setup: some View {
-        DictationBlock("Finish Setting Up") {
-            VStack(spacing: 0) {
-                let steps = setupSteps
-                ForEach(Array(steps.enumerated()), id: \.offset) { index, item in
-                    if index > 0 { Divider().padding(.leading, 46) }
-                    item
-                }
+        Section("Finish Setting Up") {
+            let steps = setupSteps
+            ForEach(Array(steps.enumerated()), id: \.offset) { _, item in
+                item
             }
         }
     }
@@ -221,24 +197,18 @@ struct DictationHomeView: View {
 
     private func step(_ symbol: String, _ title: String, _ detail: String, @ViewBuilder fix: () -> some View) -> some View {
         HStack(alignment: .center, spacing: Look.Space.medium) {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.orange)
-                .frame(width: 30, height: 30)
-                .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: Look.Radius.row, style: .continuous))
-                .accessibilityHidden(true)
+            FeatureIcon(symbol: symbol, tint: Look.Status.attention, side: Look.Icon.row)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.semibold))
+                Text(title)
                 Text(detail)
-                    .font(.subheadline)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: Look.Space.medium)
             fix()
         }
-        .padding(.horizontal, Look.Space.medium)
-        .padding(.vertical, 10)
     }
 
     private func open(_ address: String) {
@@ -248,10 +218,7 @@ struct DictationHomeView: View {
     // MARK: Practice
 
     private var practiceSection: some View {
-        DictationBlock(
-            "Practice",
-            footer: "Click in the box, then use \(controller.settings.value.enabledTriggers.isEmpty ? "your shortcut" : "a dictation key"). Inside Ultra Mac the text appears on a card to copy."
-        ) {
+        Section {
             VStack(alignment: .leading, spacing: Look.Space.medium) {
                 TextEditor(text: $practice)
                     .font(.body)
@@ -285,13 +252,16 @@ struct DictationHomeView: View {
                     }
                 }
             }
-            .padding(Look.Space.medium)
+        } header: {
+            Text("Practice")
+        } footer: {
+            Text("Click in the box, then use \(controller.settings.value.enabledTriggers.isEmpty ? "your shortcut" : "a dictation key"). Inside Ultra Mac the text appears on a card to copy.")
         }
     }
 
     private func resultLine(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+            Text(title).font(.caption).foregroundStyle(.secondary)
             Text(text).textSelection(.enabled)
         }
     }
@@ -299,41 +269,23 @@ struct DictationHomeView: View {
     // MARK: Audio file
 
     private var audioFile: some View {
-        DictationBlock("Audio File") {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: Look.Space.medium) {
-                    Image(systemName: "waveform.badge.mic")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.blue)
-                        .frame(width: 30, height: 30)
-                        .background(Color.blue.opacity(0.15), in: RoundedRectangle(cornerRadius: Look.Radius.row, style: .continuous))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Transcribe a recording").font(.body.weight(.semibold))
-                        Text(fileStatus ?? "Turn an audio or video file into text.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: Look.Space.medium)
-                    Button("Transcribe File…", action: chooseFile)
+        Section("Audio File") {
+            LabeledContent {
+                Button("Transcribe File…", action: chooseFile)
+            } label: {
+                Text("Transcribe a recording")
+                Text(fileStatus ?? "Turn an audio or video file into text.")
+            }
+            if let fileText {
+                ScrollView {
+                    Text(fileText)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, Look.Space.medium)
-                .padding(.vertical, 10)
-                if let fileText {
-                    Divider()
-                    ScrollView {
-                        Text(fileText)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 160)
-                    .padding(Look.Space.medium)
-                    Divider()
-                    HStack {
-                        Spacer()
-                        Button("Copy") { controller.copy(fileText) }
-                    }
-                    .padding(Look.Space.small)
+                .frame(maxHeight: 160)
+                HStack {
+                    Spacer()
+                    Button("Copy") { controller.copy(fileText) }
                 }
             }
         }
@@ -369,10 +321,7 @@ struct DictationHomeView: View {
     @ViewBuilder
     private var stats: some View {
         if let stats = weekStats, stats.dictations > 0 {
-            DictationBlock("This Week", trailing: {
-                Button("Show History") { model.dictationSection = .history }
-                    .buttonStyle(.link)
-            }) {
+            Section {
                 let tiles = [
                     (stats.wordsThisWeek.formatted(), "words dictated", "text.word.spacing"),
                     ("\(stats.wordsPerMinute)", "words a minute", "gauge.with.dots.needle.67percent"),
@@ -393,6 +342,13 @@ struct DictationHomeView: View {
                         }
                     }
                 }
+            } header: {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("This Week")
+                    Spacer()
+                    Button("Show History") { model.dictationSection = .history }
+                        .buttonStyle(.link)
+                }
             }
         }
     }
@@ -401,12 +357,13 @@ struct DictationHomeView: View {
         VStack(alignment: .leading, spacing: Look.Space.tight) {
             Image(systemName: symbol).foregroundStyle(.tint).accessibilityHidden(true)
             Text(value)
-                .font(.system(.title, design: .rounded, weight: .bold))
+                .font(.title2.weight(.semibold))
                 .monospacedDigit()
-            Text(label).font(.subheadline).foregroundStyle(.secondary)
+            Text(label).font(.callout).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Look.Space.large)
+        .padding(.vertical, Look.Space.small)
+        .padding(.horizontal, Look.Space.tight)
         .accessibilityElement(children: .combine)
     }
 
@@ -445,20 +402,22 @@ struct DictationBlock<Content: View, Trailing: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Look.Space.small) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 trailing
             }
+            .padding(.horizontal, Look.Space.tight)
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: Look.Radius.tile + 2, style: .continuous))
+                .background(.quinary, in: RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: Look.Radius.tile + 2, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.6), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous)
+                        .strokeBorder(.separator.opacity(0.6), lineWidth: 0.5)
                 }
             if let footer {
-                Text(footer).font(.footnote).foregroundStyle(.secondary)
+                Text(footer).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Look.Space.tight)
             }
         }
     }
@@ -482,7 +441,7 @@ struct SpeechModelControl: View {
         case .preparing(let fraction):
             ProgressView(value: fraction).frame(width: 110)
         case .ready:
-            Label("Ready", systemImage: "checkmark").foregroundStyle(.green)
+            Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(Look.Status.ready)
         case .failed:
             Button("Try Again") { controller.prepareModel() }.disabled(!controller.isRunning)
         }

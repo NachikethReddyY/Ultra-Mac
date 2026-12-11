@@ -95,7 +95,7 @@ private struct ClipboardThumbnailView: View {
         Image(nsImage: image)
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .clipShape(RoundedRectangle(cornerRadius: Look.Radius.row, style: .continuous))
     }
 
     private var symbol: some View {

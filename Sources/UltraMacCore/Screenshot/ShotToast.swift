@@ -92,7 +92,7 @@ private struct ToastView: View {
         HStack(spacing: 7) {
             leading
             Text(message)
-                .font(.system(size: 12, weight: .medium))
+                .font(.callout.weight(.medium))
                 .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(2)
                 .frame(maxWidth: 420, alignment: .leading)
@@ -124,11 +124,11 @@ private struct ToastView: View {
             }
         case .success:
             Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .bold))
+                .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
         case .failure:
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.orange)
         }
     }

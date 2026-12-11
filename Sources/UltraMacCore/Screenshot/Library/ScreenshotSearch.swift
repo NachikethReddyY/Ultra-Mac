@@ -184,8 +184,8 @@ private struct ScreenshotSearchView: View {
             LibraryThumbnail(url: url)
                 .frame(height: 130)
                 .frame(maxWidth: .infinity)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Look.Radius.row, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Look.Radius.row, style: .continuous))
             Text(hit.snippet ?? hit.shot.summary ?? firstLine(hit.shot) ?? "No text")
                 .font(.caption)
                 .lineLimit(2)
@@ -195,13 +195,13 @@ private struct ScreenshotSearchView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(8)
+        .padding(Look.Space.small)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(selected ? Color.accentColor.opacity(0.18) : Color.clear)
+            RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.22) : Color.clear)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: Look.Radius.tile, style: .continuous)
                 .strokeBorder(selected ? Color.accentColor : Color.clear, lineWidth: 2)
         )
         .contentShape(Rectangle())

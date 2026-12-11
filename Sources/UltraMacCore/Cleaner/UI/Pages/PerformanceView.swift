@@ -130,7 +130,7 @@ struct PerformanceView: View {
                         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: memory)
                         VStack(spacing: 0) {
                             Text(Self.bytes(memory.used))
-                                .font(.title2.weight(.bold)).fontDesign(.rounded).monospacedDigit()
+                                .font(.title2.weight(.semibold)).monospacedDigit()
                             Text("of \(Self.bytes(memory.total)) used")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }

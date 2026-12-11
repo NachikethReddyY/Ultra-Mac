@@ -166,7 +166,7 @@ struct DiskMapCanvas: View {
         VStack(spacing: 2) {
             Text(current.name).font(.headline).lineLimit(1).truncationMode(.middle)
             Text(CleanerFormat.bytes(current.allocated))
-                .font(.title2.weight(.bold)).fontDesign(.rounded).monospacedDigit()
+                .font(.title2.weight(.semibold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(width: frame.holeRadius * 1.7)

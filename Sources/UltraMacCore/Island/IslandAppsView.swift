@@ -88,15 +88,12 @@ private struct AppTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 64, height: 64)
-                    .background(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(LinearGradient(colors: [tint, tint.opacity(0.65)], startPoint: .top, endPoint: .bottom))
-                    )
-                    .scaleEffect(hovering ? 1.06 : 1)
+                FeatureIcon(symbol: symbol, tint: tint, side: Look.Icon.empty)
+                    .overlay {
+                        // Hover brightens the tile, as Launchpad does, rather than growing it.
+                        RoundedRectangle(cornerRadius: Look.Radius.icon(for: Look.Icon.empty), style: .continuous)
+                            .fill(.white.opacity(hovering ? 0.12 : 0))
+                    }
                 Text(title)
                     .font(IslandStyle.caption)
                     .foregroundStyle(.white.opacity(0.85))
@@ -263,29 +260,19 @@ private struct CustomiseCard<Content: View>: View {
     }
 }
 
-/// A row with a small capsule switch, drawn in the island's style.
+/// A row with the system switch, at the island's small size. A real switch,
+/// so it reads as one to VoiceOver and moves like every other Mac switch.
 private struct ToggleRow: View {
     let title: String
     @Binding var isOn: Bool
 
     var body: some View {
-        Button {
-            withAnimation(.snappy(duration: 0.2)) { isOn.toggle() }
-        } label: {
-            HStack {
-                Text(title).font(IslandStyle.caption).lineLimit(1)
-                Spacer(minLength: 4)
-                Capsule()
-                    .fill(isOn ? IslandStyle.green : Color.white.opacity(0.22))
-                    .frame(width: 30, height: 18)
-                    .overlay(alignment: isOn ? .trailing : .leading) {
-                        Circle().fill(.white).frame(width: 14, height: 14).padding(2)
-                    }
-            }
-            .contentShape(Rectangle())
+        Toggle(isOn: $isOn) {
+            Text(title).font(IslandStyle.caption).lineLimit(1)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "On" : "Off")
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .tint(IslandStyle.green)
+        .environment(\.colorScheme, .dark)
     }
 }
