@@ -4,8 +4,8 @@ import CoreGraphics
 import SwiftUI
 
 /// Screenshots: region, window, full screen, scrolling capture and color
-/// picking. Every capture is copied, saved to ~/Pictures/Ultra Mac, added to the
-/// clipboard history, and opened in the editor.
+/// picking. Every capture is copied and kept in the searchable library with the
+/// text read from it. Saving to the screenshot folder is a setting (off by default).
 ///
 /// Shortcuts use Control+Option+Shift so they stay clear of the system's
 /// Command+Shift shortcuts and of the Hyper Key combination.
@@ -51,6 +51,14 @@ public final class ScreenshotModule: FunModule {
                 self?.startOverlay(.region, purpose: .cutOut)
             },
             FunAction(
+                id: "screenshot.search",
+                title: "Search Screenshots",
+                symbol: "text.magnifyingglass",
+                defaultShortcut: KeyCombo(keyCode: 3, modifiers: Self.modifiers)
+            ) { [weak self] _ in
+                self?.showSearch()
+            },
+            FunAction(
                 id: "screenshot.style",
                 title: "Style Screenshots…",
                 symbol: "paintpalette"
@@ -78,6 +86,17 @@ public final class ScreenshotModule: FunModule {
     private let styles = StyleStore()
     private let styleEditor = StyleEditorController()
     private var overlay: SelectionOverlay?
+    private let toast = ShotToast()
+    private let search = ScreenshotSearchController()
+    /// Every capture with its text. Nil only when its database could not be opened.
+    private lazy var library: ScreenshotLibrary? = {
+        do {
+            return try ScreenshotLibrary.openDefault()
+        } catch {
+            ScreenshotLog.log.error("library failed to open: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }()
 
     private enum Purpose {
         case capture
@@ -102,6 +121,10 @@ public final class ScreenshotModule: FunModule {
 
     public func start(context: ActionContext) {
         line.start()
+        // Vision's text models can take many seconds to load cold. Load them now,
+        // not on the first Capture Text.
+        TextRecognizer.prewarm()
+        pruneLibrary()
         // `FUNMAC_BENCHMARK=1` times the pipeline at launch, writes the report, and quits.
         if let mode = ProcessInfo.processInfo.environment["FUNMAC_BENCHMARK"] {
             Task { @MainActor in
@@ -245,19 +268,36 @@ public final class ScreenshotModule: FunModule {
     private func captureText(_ make: @escaping @MainActor () async throws -> CGImage) {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(150))
+            toast.show("Reading text…", style: .working)
+            let started = Date()
             do {
                 let image = try await make()
-                let text = OCRText.text(try await TextRecognizer.recognize(in: image))
+                ScreenshotLog.log.info("capture text: \(image.width)x\(image.height) px captured")
+                let result = try await TextRecognizer.recognize(in: image)
+                let text = OCRText.text(result)
+                let seconds = Date().timeIntervalSince(started)
+                ScreenshotLog.log.info("capture text: \(result.lines.count) lines, \(result.codes.count) codes in \(seconds, format: .fixed(precision: 2))s")
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    showMessage("No text or code was found in that area.")
+                    toast.show("No text or code found in that area", style: .failure)
                 } else {
                     ScreenshotOutput.copyText(text)
+                    toast.show(Self.copiedMessage(result), style: .success)
                     NSSound(named: "Tink")?.play()
                 }
             } catch {
-                report(error)
+                ScreenshotLog.log.error("capture text failed: \(error.localizedDescription, privacy: .public)")
+                toast.show("Couldn’t read text: \(error.localizedDescription)", style: .failure, duration: .seconds(4))
             }
         }
+    }
+
+    /// "Copied 4 lines", "Copied link from QR code", and so on.
+    static func copiedMessage(_ result: OCRResult) -> String {
+        let lines = result.lines.count
+        if lines == 0, result.codes.count == 1 { return "Copied code: \(result.codes[0].prefix(60))" }
+        let lineText = lines == 1 ? "1 line" : "\(lines) lines"
+        if result.codes.isEmpty { return "Copied \(lineText)" }
+        return "Copied \(lineText) and \(result.codes.count == 1 ? "1 code" : "\(result.codes.count) codes")"
     }
 
     private func pickColor(at point: CGPoint, on screen: NSScreen) {
@@ -266,6 +306,7 @@ public final class ScreenshotModule: FunModule {
             do {
                 let color = try await ScreenCapturer.color(at: point, on: screen)
                 ScreenshotOutput.copyText(color.hex)
+                toast.show("Copied \(color.hex)", style: .success)
                 NSSound(named: "Tink")?.play()
             } catch {
                 report(error)
@@ -273,11 +314,13 @@ public final class ScreenshotModule: FunModule {
         }
     }
 
-    /// Copies, saves, hangs and remembers a capture, in the automatic style when one is chosen.
-    /// The file is written once, already styled, so nothing watching the folder sees two versions.
+    /// Copies a capture, keeps it in the library, hangs it on the line, and saves it
+    /// to the folder when the user asked for that. Styled first when a style is chosen.
+    /// The saved file is written once, already styled, so nothing watching the folder sees two versions.
     private func deliver(_ captured: CGImage, kind: CaptureKind, origin: CGRect?) async {
         // Read before styling, which gives another capture the chance to start.
         let appName = sourceAppName
+        let date = Date()
         var image = captured
         var kind = kind
         if let styled = await autoStyled(captured, kind: kind, origin: origin) {
@@ -289,18 +332,44 @@ public final class ScreenshotModule: FunModule {
             return
         }
         ScreenshotOutput.copyImage(png: png, image: image)
-        var wasSaved = true
-        if ScreenshotSettings.aiNamingEnabled(), LocalModelStatus.current == .available {
-            let format = ScreenshotSettings.format(for: kind)
-            let pending = ScreenshotSettings.saveFolder()
-                .appendingPathComponent(".UltraMac-pending-\(UUID().uuidString).\(format.fileExtension)")
-            // The card hangs at once, from the image in memory. The file is written and named after.
-            line.hangCapture(pending, image: image, from: origin)
-            nameInBackground(pending: pending, image: image, textSource: captured, appName: appName, format: format)
-        } else if let saved = try? ScreenshotOutput.saveImage(image, kind: kind, appName: appName) {
-            line.hang(saved, from: origin)
-        } else {
-            wasSaved = false
+        ScreenshotLog.log.info("captured \(kind.rawValue, privacy: .public) \(image.width)x\(image.height) px, copied")
+
+        let libraryFile = library.map { _ in
+            ScreenshotLibrary.newFileName(date: date, fileExtension: Self.libraryFormat(for: kind).fileExtension)
+        }
+        let naming = ScreenshotSettings.aiNamingEnabled() && LocalModelStatus.current == .available
+        var pendingSave: (url: URL, format: ImageFormat)?
+        // Whether a file is being written (library copy, pending save or the
+        // save folder), for the island's "Saved"/"Copied" notice.
+        var wasSaved = false
+
+        switch ScreenshotSettings.afterCapture() {
+        case .copy:
+            // Nothing in the save folder. The card hangs the library's copy.
+            if let library, let libraryFile {
+                line.hangCapture(library.url(for: libraryFile), image: image, from: origin)
+                wasSaved = true
+            }
+            toast.show("Copied", style: .success, duration: .seconds(1.4))
+        case .copyAndSave:
+            if naming {
+                let format = ScreenshotSettings.format(for: kind)
+                let pending = ScreenshotSettings.saveFolder()
+                    .appendingPathComponent(".UltraMac-pending-\(UUID().uuidString).\(format.fileExtension)")
+                // The card hangs at once, from the image in memory. The file is written and named after.
+                line.hangCapture(pending, image: image, from: origin)
+                pendingSave = (pending, format)
+                wasSaved = true
+            } else {
+                do {
+                    let saved = try ScreenshotOutput.saveImage(image, kind: kind, appName: appName)
+                    line.hang(saved, from: origin)
+                    wasSaved = true
+                } catch {
+                    ScreenshotLog.log.error("save failed: \(error.localizedDescription, privacy: .public)")
+                    toast.show("Copied, but couldn’t save: \(error.localizedDescription)", style: .failure, duration: .seconds(4))
+                }
+            }
         }
         ScreenshotIsland.announce(image, saved: wasSaved)
         if let history {
@@ -309,6 +378,16 @@ public final class ScreenshotModule: FunModule {
         if ScreenshotSettings.opensEditor() {
             presentEditor(image: image, kind: kind)
         }
+        process(
+            image: image, textSource: captured, date: date, appName: appName, kind: kind,
+            libraryFile: libraryFile, pendingSave: naming ? pendingSave : nil
+        )
+    }
+
+    /// Library files are HEIC, a fraction of PNG's size with text still sharp.
+    /// A cut-out stays PNG to keep its transparency.
+    nonisolated static func libraryFormat(for kind: CaptureKind) -> ImageFormat {
+        kind == .cutOut ? .png : .heic
     }
 
     /// The capture in the automatic style, or nil to deliver it as it is: no style is chosen,
@@ -379,8 +458,13 @@ public final class ScreenshotModule: FunModule {
                     ScreenshotOutput.copyImage(png: data, image: rendered)
                 }
             },
-            save: { rendered in
-                _ = try? ScreenshotOutput.saveImage(rendered, kind: kind)
+            save: { [weak self] rendered in
+                do {
+                    let url = try ScreenshotOutput.saveImage(rendered, kind: kind)
+                    self?.toast.show("Saved \(url.lastPathComponent)", style: .success)
+                } catch {
+                    self?.report(error)
+                }
             },
             pin: { [pins] rendered in
                 pins.pin(rendered, backingScale: scale)
@@ -425,36 +509,137 @@ public final class ScreenshotModule: FunModule {
         presentEditor(image: image, kind: .region, sourceURL: url)
     }
 
-    /// Saves the capture at once under a temporary, hidden name, so it hangs on
-    /// the line straight away. The title is worked out in the background, then
-    /// the file takes its real name and the card follows it.
-    /// `textSource` is the capture before any styling, which is what gets read for the title.
-    private func nameInBackground(pending: URL, image: CGImage, textSource: CGImage, appName: String?, format: ImageFormat) {
+    /// The slow part of a capture, after it is already on the clipboard: writes the
+    /// library file and any pending save, reads the text, asks the on-device model
+    /// for a title when naming is on, indexes the capture, and gives a pending save
+    /// its real name. `textSource` is the capture before styling, which is what gets read.
+    private func process(
+        image: CGImage, textSource: CGImage, date: Date, appName: String?, kind: CaptureKind,
+        libraryFile: String?, pendingSave: (url: URL, format: ImageFormat)?
+    ) {
+        let library = library
         Task { @MainActor in
-            if let data = ImageEncoder.encode(image, as: format) {
-                try? FileManager.default.createDirectory(at: pending.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: pending, options: .atomic)
-                try? ScreenshotOutput.tagAsScreenCapture(pending)
-            }
-            let lines = (try? await TextRecognizer.lines(in: textSource)) ?? []
-            let text = lines.map(\.text).joined(separator: "\n")
-            // The on-device model; a failure only leaves the title out.
-            let summary = try? await LocalSummarizer.summarize(text)
-            let searchable = [summary ?? "", String(text.prefix(600))].joined(separator: "\n")
-            let name = ScreenshotNaming.fileName(
-                date: Date(), appName: appName, summary: summary, fileExtension: format.fileExtension
-            )
-            let folder = ScreenshotSettings.saveFolder()
-            let final = KeepsakeBox.uniqueDestination(for: name, in: folder)
-            do {
-                try FileManager.default.moveItem(at: pending, to: final)
-                line.renamed(from: pending, to: final)
-                if !searchable.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    try? ScreenshotOutput.tagSearchable(final, description: searchable)
+            let started = Date()
+            // Encoding a large capture takes a while, so it happens off the main thread.
+            let libraryWritten = await Task.detached(priority: .utility) { () -> Bool in
+                var ok = true
+                if let library, let libraryFile {
+                    ok = Self.write(image, as: Self.libraryFormat(for: kind), to: library.url(for: libraryFile))
                 }
-                line.log("named: \(final.lastPathComponent)")
+                if let pendingSave {
+                    _ = Self.write(image, as: pendingSave.format, to: pendingSave.url)
+                }
+                return ok
+            }.value
+            if let pendingSave { try? ScreenshotOutput.tagAsScreenCapture(pendingSave.url) }
+
+            let result: OCRResult
+            do {
+                result = try await TextRecognizer.recognize(in: textSource)
             } catch {
-                // The file keeps its temporary name, which is still a valid screenshot.
+                ScreenshotLog.log.error("OCR failed: \(error.localizedDescription, privacy: .public)")
+                result = OCRResult(lines: [], codes: [])
+            }
+            let text = OCRText.readingOrder(result.lines).map(\.text).joined(separator: "\n")
+            let wantsTitle = ScreenshotSettings.aiNamingEnabled() && LocalModelStatus.current == .available
+            let summary = wantsTitle ? try? await LocalSummarizer.summarize(text) : nil
+
+            if let library, let libraryFile, libraryWritten {
+                let shot = LibraryShot(
+                    createdAt: date, appName: appName, width: textSource.width, height: textSource.height,
+                    fileName: libraryFile, ocrText: text, codes: result.codes.joined(separator: "\n"),
+                    summary: summary
+                )
+                do {
+                    try await Task.detached(priority: .utility) { try library.add(shot) }.value
+                } catch {
+                    ScreenshotLog.log.error("library insert failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            ScreenshotLog.log.info("indexed: \(result.lines.count) lines in \(Date().timeIntervalSince(started), format: .fixed(precision: 2))s")
+
+            if let pendingSave {
+                rename(pendingSave.url, summary: summary, text: text, date: date, appName: appName, format: pendingSave.format)
+            }
+        }
+    }
+
+    /// Encodes and writes one image, creating its folder. Safe off the main thread.
+    nonisolated private static func write(_ image: CGImage, as format: ImageFormat, to url: URL) -> Bool {
+        guard let data = ImageEncoder.encode(image, as: format) else {
+            ScreenshotLog.log.error("encode failed for \(url.lastPathComponent, privacy: .public)")
+            return false
+        }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            return true
+        } catch {
+            ScreenshotLog.log.error("write failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Gives a pending save its real name from the title, and puts the title and
+    /// text into its Spotlight description. The card follows the file.
+    private func rename(_ pending: URL, summary: String?, text: String, date: Date, appName: String?, format: ImageFormat) {
+        let searchable = [summary ?? "", String(text.prefix(600))].joined(separator: "\n")
+        let name = ScreenshotNaming.fileName(
+            date: date, appName: appName, summary: summary, fileExtension: format.fileExtension
+        )
+        let final = KeepsakeBox.uniqueDestination(for: name, in: ScreenshotSettings.saveFolder())
+        do {
+            try FileManager.default.moveItem(at: pending, to: final)
+            line.renamed(from: pending, to: final)
+            if !searchable.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                try? ScreenshotOutput.tagSearchable(final, description: searchable)
+            }
+            line.log("named: \(final.lastPathComponent)")
+        } catch {
+            // The file keeps its temporary name, which is still a valid screenshot.
+            ScreenshotLog.log.error("rename failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    // MARK: library
+
+    private func showSearch() {
+        guard let library else {
+            toast.show("The screenshot library couldn’t be opened", style: .failure, duration: .seconds(4))
+            return
+        }
+        search.show(library: library, actions: LibraryActions(
+            copyImage: { [weak self] url in self?.copyImageFile(url) },
+            copyText: { [weak self] shot in
+                guard let self else { return }
+                ScreenshotOutput.copyText(shot.copyableText)
+                toast.show("Copied text", style: .success)
+            },
+            openInEditor: { [weak self] url in self?.openInEditor(url) }
+        ))
+    }
+
+    private func copyImageFile(_ url: URL) {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let png = ScreenshotOutput.pngData(for: image) else {
+            toast.show("That screenshot couldn’t be read", style: .failure)
+            return
+        }
+        ScreenshotOutput.copyImage(png: png, image: image)
+        toast.show("Copied image", style: .success)
+    }
+
+    /// Drops captures older than the chosen retention, and entries whose file is gone.
+    private func pruneLibrary() {
+        let cutoff = ScreenshotSettings.libraryRetention().cutoff()
+        Task.detached(priority: .background) { [library] in
+            guard let library else { return }
+            do {
+                let removed = try library.prune(before: cutoff)
+                if removed > 0 { ScreenshotLog.log.info("library pruned \(removed) shots") }
+            } catch {
+                ScreenshotLog.log.error("library prune failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -462,11 +647,13 @@ public final class ScreenshotModule: FunModule {
     private func copyRecognizedText(from image: CGImage) {
         Task { @MainActor in
             do {
-                let text = OCRText.text(try await TextRecognizer.recognize(in: image))
+                let result = try await TextRecognizer.recognize(in: image)
+                let text = OCRText.text(result)
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    showMessage("No text was found in the screenshot.")
+                    toast.show("No text found in the screenshot", style: .failure)
                 } else {
                     ScreenshotOutput.copyText(text)
+                    toast.show(Self.copiedMessage(result), style: .success)
                 }
             } catch {
                 report(error)
@@ -497,7 +684,8 @@ public final class ScreenshotModule: FunModule {
     }
 
     private func report(_ error: Error) {
-        showMessage(error.localizedDescription)
+        ScreenshotLog.log.error("\(error.localizedDescription, privacy: .public)")
+        toast.show(error.localizedDescription, style: .failure, duration: .seconds(4))
     }
 
     private func showMessage(_ message: String) {

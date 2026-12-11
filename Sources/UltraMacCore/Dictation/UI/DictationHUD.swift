@@ -197,61 +197,6 @@ final class DictationHUD {
     }
 }
 
-/// The smoked-glass surface every state of the recorder sits on: Liquid Glass where
-/// the system has it, and solid when Reduce Transparency is on.
-private struct Glass<S: InsettableShape>: ViewModifier {
-    let shape: S
-
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        Group {
-            if reduceTransparency {
-                content.background { shape.fill(Color(white: 0.1)) }
-                    .overlay(shape.strokeBorder(.white.opacity(0.3), lineWidth: 1))
-            } else if #available(macOS 26.0, *) {
-                // The shade is part of the glass, so what is behind still
-                // bends through it while white text stays readable.
-                content
-                    .glassEffect(.regular.tint(.black.opacity(0.30)).interactive(), in: shape)
-                    .overlay { highlight }
-                    .overlay { rim }
-            } else {
-                content
-                    .background {
-                        shape.fill(.regularMaterial)
-                        shape.fill(Color(white: 0.09).opacity(0.5))
-                    }
-                    .overlay { rim }
-            }
-        }
-        .overlay {
-            if contrast == .increased { shape.strokeBorder(.white.opacity(0.8), lineWidth: 1) }
-        }
-        .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-    }
-
-    /// A soft shine inside the top half.
-    private var highlight: some View {
-        shape.fill(LinearGradient(colors: [.white.opacity(0.18), .clear], startPoint: .top, endPoint: .center))
-            .blendMode(.plusLighter)
-            .allowsHitTesting(false)
-    }
-
-    /// Light catching the edge: brightest on top, fainter underneath.
-    private var rim: some View {
-        shape.strokeBorder(
-            LinearGradient(
-                colors: [.white.opacity(0.65), .white.opacity(0.10), .white.opacity(0.30)],
-                startPoint: .top, endPoint: .bottom
-            ),
-            lineWidth: 1.5
-        )
-        .allowsHitTesting(false)
-    }
-}
-
 struct DictationHUDView: View {
     let controller: DictationController
 
@@ -303,7 +248,7 @@ struct DictationHUDView: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.green)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(Glass(shape: Circle()))
+                .modifier(LiquidGlass(shape: Circle()))
                 .accessibilityLabel("Text inserted")
         case .message(let text):
             pill {
@@ -378,7 +323,7 @@ struct DictationHUDView: View {
         HStack(spacing: 8) { content() }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(Glass(shape: Capsule()))
+            .modifier(LiquidGlass(shape: Capsule()))
     }
 
     @ViewBuilder
@@ -483,7 +428,7 @@ struct DictationHUDView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(Glass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)))
+        .modifier(LiquidGlass(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)))
     }
 
     private func round(_ symbol: String, _ label: String, fill: Color, action: @escaping () -> Void) -> some View {

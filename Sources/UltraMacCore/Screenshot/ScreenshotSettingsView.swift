@@ -9,6 +9,8 @@ struct ScreenshotSettingsView: View {
 
     @State private var crosshair = ScreenshotSettings.crosshairEnabled()
     @State private var opensEditor = ScreenshotSettings.opensEditor()
+    @State private var afterCapture = ScreenshotSettings.afterCapture()
+    @State private var retention = ScreenshotSettings.libraryRetention()
 
     @State private var folder = ScreenshotSettings.saveFolder()
     @State private var aiNaming = ScreenshotSettings.aiNamingEnabled()
@@ -19,6 +21,15 @@ struct ScreenshotSettingsView: View {
 
     var body: some View {
         Section("Capturing") {
+            Picker(selection: Binding(
+                get: { afterCapture },
+                set: { afterCapture = $0; ScreenshotSettings.setAfterCapture($0) }
+            )) {
+                ForEach(AfterCapture.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Text("After capture")
+                Text("Every capture is also kept in the library, searchable by its text.")
+            }
             Toggle(isOn: Binding(
                 get: { opensEditor },
                 set: { opensEditor = $0; ScreenshotSettings.setOpensEditor($0) }
@@ -56,6 +67,24 @@ struct ScreenshotSettingsView: View {
                 Text(status == .available
                     ? "Uses the model built into macOS. Nothing leaves this Mac."
                     : status.message)
+            }
+        }
+
+        Section("Library") {
+            Picker(selection: Binding(
+                get: { retention },
+                set: { retention = $0; ScreenshotSettings.setLibraryRetention($0) }
+            )) {
+                ForEach(LibraryRetention.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Text("Keep screenshots for")
+                Text("Search them with Control-Option-Shift-F. Older ones are removed at launch.")
+            }
+            Button("Show Library in Finder") {
+                if let url = try? ScreenshotLibrary.defaultDirectory() {
+                    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(url)
+                }
             }
         }
 
