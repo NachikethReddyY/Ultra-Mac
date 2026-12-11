@@ -53,7 +53,7 @@ final class CalendarModel {
     }
 
     func start() {
-        center.register(IslandTab(id: IslandTabID.calendar, title: "Calendar", symbol: "calendar", order: 2) { [self] in
+        center.register(IslandTab(id: IslandTabID.calendar, title: "Calendar", symbol: "calendar", order: 2, tint: IslandStyle.red) { [self] in
             CalendarTabView(model: self, onJoin: { [weak self] url in self?.join(url) })
         })
         center.register(widget: CalendarWidget.make(model: self, center: center))

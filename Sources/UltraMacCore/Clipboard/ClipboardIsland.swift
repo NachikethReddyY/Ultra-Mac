@@ -38,7 +38,7 @@ final class ClipboardIslandModel {
 
     /// The island tab, in the order the island lists its pages.
     static func tab(model: ClipboardIslandModel) -> IslandTab {
-        IslandTab(id: IslandTabID.clipboard, title: "Clipboard", symbol: "doc.on.clipboard", order: 4) {
+        IslandTab(id: IslandTabID.clipboard, title: "Clipboard", symbol: "doc.on.clipboard", order: 4, tint: IslandStyle.teal) {
             ClipboardIslandView(model: model)
         }
     }

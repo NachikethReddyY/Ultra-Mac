@@ -28,7 +28,7 @@ final class ShelfFeature: IslandFeature {
         self.actions = actions
         self.center = center
 
-        center.register(IslandTab(id: IslandTabID.shelf, title: "Shelf", symbol: "tray.full.fill", order: 1, tint: IslandStyle.blue) {
+        center.register(IslandTab(id: IslandTabID.shelf, title: "Shelf", symbol: "tray.full.fill", order: 1, tint: IslandStyle.indigo) {
             ShelfView(actions: actions)
         })
         center.register(widget: ShelfWidget.make(store: store, center: center))

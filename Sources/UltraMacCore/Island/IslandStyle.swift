@@ -35,6 +35,10 @@ public enum IslandStyle {
     public static let pink = Color(red: 1.0, green: 0.36, blue: 0.52)
     public static let blue = Color(red: 0.38, green: 0.66, blue: 1.0)
     public static let purple = Color(red: 0.70, green: 0.52, blue: 1.0)
+    /// Page colours for the navigation pill and Apps grid: each page its own.
+    public static let indigo = Color(red: 0.45, green: 0.50, blue: 1.0)
+    public static let red = Color(red: 0.95, green: 0.35, blue: 0.35)
+    public static let teal = Color(red: 0.20, green: 0.75, blue: 0.70)
 
     /// Circle buttons and the primary capsule are this tall.
     public static let controlHeight: CGFloat = 40
