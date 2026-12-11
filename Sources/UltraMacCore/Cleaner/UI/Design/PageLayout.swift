@@ -3,13 +3,13 @@ import SwiftUI
 
 /// Layout numbers for the Cleaner's area pages. Only these, never ad hoc values.
 enum PageMetrics {
-    static let readableWidth: CGFloat = 920
-    static let margin: CGFloat = 24
-    static let topMargin: CGFloat = 20
-    static let bottomMargin: CGFloat = 32
-    static let sectionSpacing: CGFloat = 28
-    static let headerGap: CGFloat = 8
-    static let cardRadius: CGFloat = 12
+    static let readableWidth: CGFloat = 860
+    static let margin: CGFloat = Look.Space.xLarge
+    static let topMargin: CGFloat = Look.Space.xLarge
+    static let bottomMargin: CGFloat = Look.Space.section
+    static let sectionSpacing: CGFloat = Look.Space.section
+    static let headerGap: CGFloat = 6
+    static let cardRadius: CGFloat = Look.Radius.tile
     static let rowInset: CGFloat = 16
     static let rowVertical: CGFloat = 10
     static let rowHeight: CGFloat = 44
@@ -20,7 +20,8 @@ enum PageMetrics {
     static let dividerInset: CGFloat = rowInset + icon + Look.Space.medium
 }
 
-/// A scrolling area page: a centered column of at most `maxWidth` on a soft tint wash.
+/// A scrolling area page: a centered column of at most `maxWidth` on the window
+/// background, laid out like a grouped form in System Settings.
 struct AreaPage<Content: View>: View {
     let kind: CleanerHeroKind
     var maxWidth: CGFloat = PageMetrics.readableWidth
@@ -37,16 +38,16 @@ struct AreaPage<Content: View>: View {
             .padding(.bottom, PageMetrics.bottomMargin)
             .frame(maxWidth: .infinity)
         }
-        .background { AreaPageBackground(tint: kind.tint) }
     }
 }
 
-/// The page's tint wash: strongest at the top, gone by the middle.
+/// The page background: the plain window background. Kept as a type so pages
+/// that set it explicitly read the same as the rest.
 struct AreaPageBackground: View {
     let tint: Color
 
     var body: some View {
-        LinearGradient(colors: [tint.opacity(0.09), tint.opacity(0)], startPoint: .top, endPoint: .center)
+        Color(nsColor: .windowBackgroundColor)
             .ignoresSafeArea()
             .accessibilityHidden(true)
     }
@@ -107,14 +108,14 @@ struct SectionHeader<Accessory: View>: View {
             }
             if let systemImage {
                 Image(systemName: systemImage)
-                    .font(.title3)
+                    .font(.body)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(tint)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.title3.weight(.semibold))
+                    .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle)
@@ -243,9 +244,6 @@ struct CleanerRow<Leading: View, Trailing: View>: View {
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered = false
-
     var body: some View {
         HStack(alignment: .center, spacing: Look.Space.medium) {
             leading()
@@ -278,10 +276,8 @@ struct CleanerRow<Leading: View, Trailing: View>: View {
                minHeight: subtitle == nil ? PageMetrics.rowHeight : PageMetrics.richRowHeight,
                alignment: .leading)
         .opacity(isDimmed ? 0.65 : 1)
-        .background { RowHighlight(isSelected: isSelected, isHovered: hovered) }
+        .background { RowHighlight(isSelected: isSelected) }
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
     }
 }
 
@@ -406,7 +402,8 @@ extension InfoCallout where Actions == EmptyView {
     }
 }
 
-/// A centered empty or intro state: an orb or symbol, a bold title, a message and actions.
+/// A centered empty or intro state, drawn by the system's `ContentUnavailableView`:
+/// the area's icon or a symbol, a title, a message and actions.
 struct EmptyState<Actions: View>: View {
     let title: String
     let message: String
@@ -416,35 +413,26 @@ struct EmptyState<Actions: View>: View {
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
-        VStack(spacing: Look.Space.large) {
-            if let kind {
-                HeroOrb(kind: kind, size: 120)
-            } else if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.largeTitle)
-                    .imageScale(.large)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(tint)
-                    .accessibilityHidden(true)
-            }
-            VStack(spacing: Look.Space.small) {
+        ContentUnavailableView {
+            Label {
                 Text(title)
-                    .font(.title2.weight(.bold))
-                    .multilineTextAlignment(.center)
-                Text(message)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                if let kind {
+                    HeroOrb(kind: kind, size: CleanerStyle.heroOrb)
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(tint)
+                }
             }
-            .frame(maxWidth: 480)
+        } description: {
+            Text(message)
+        } actions: {
             HStack(spacing: Look.Space.medium) {
                 actions()
             }
-            .controlSize(.large)
         }
-        .padding(.vertical, 48)
-        .padding(.horizontal, PageMetrics.margin)
+        .padding(.vertical, Look.Space.section)
         .frame(maxWidth: .infinity)
     }
 }
@@ -471,7 +459,6 @@ private struct CardDisclosure: View {
     let indent: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -487,10 +474,8 @@ private struct CardDisclosure: View {
             .padding(.horizontal, PageMetrics.rowInset)
             .padding(.vertical, PageMetrics.rowVertical)
             .frame(maxWidth: .infinity, minHeight: PageMetrics.richRowHeight, alignment: .leading)
-            .background { RowHighlight(isHovered: hovered) }
             .contentShape(Rectangle())
             .onTapGesture(perform: toggle)
-            .onHover { hovered = $0 }
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: configuration.isExpanded ? "Collapse" : "Expand", toggle)
             if configuration.isExpanded {
@@ -516,31 +501,11 @@ extension DisclosureGroupStyle where Self == CardDisclosureStyle {
     static func card(indent: CGFloat) -> CardDisclosureStyle { CardDisclosureStyle(indent: indent) }
 }
 
-/// Fades and lifts a page block in once. Reduce Motion: a short fade only.
-private struct PageEntrance: ViewModifier {
-    let index: Int
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown || reduceMotion ? 0 : 10)
-            .onAppear {
-                guard !shown else { return }
-                let animation: Animation = reduceMotion
-                    ? .easeOut(duration: 0.2)
-                    : .spring(duration: 0.4, bounce: 0.15).delay(0.05 * Double(min(index, 5)))
-                withAnimation(animation) { shown = true }
-            }
-    }
-}
-
 extension View {
-    /// Entrance for the hero (0) and the page's first sections (1, 2, …).
+    /// Pages appear at once, as other Mac windows do: content does not fade or
+    /// lift in. Kept so a page can mark its blocks without caring how they appear.
     func pageEntrance(_ index: Int) -> some View {
-        modifier(PageEntrance(index: index))
+        self
     }
 }
 

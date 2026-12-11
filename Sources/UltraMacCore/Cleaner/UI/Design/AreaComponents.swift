@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// The top band of an area page: the orb, a big number, its caption and an optional note.
+/// The header of an area page, in the style of a System Settings pane header:
+/// the area's icon, the headline number, its caption and an optional note, in
+/// the same grouped box as the sections below it.
 struct AreaHeader<Trailing: View>: View {
     let kind: CleanerHeroKind
     let value: String
@@ -10,42 +12,33 @@ struct AreaHeader<Trailing: View>: View {
     @ViewBuilder let trailing: () -> Trailing
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Look.Radius.panel, style: .continuous)
-        HStack(alignment: .center, spacing: Look.Space.large + Look.Space.tight) {
-            HeroOrb(kind: kind, size: CleanerStyle.headerOrb, isActive: isScanning)
-            VStack(alignment: .leading, spacing: Look.Space.tight) {
-                Text(value)
-                    .font(.largeTitle.weight(.bold))
-                    .fontDesign(.rounded)
-                    .monospacedDigit()
-                    .contentTransition(reduceMotion ? .identity : .numericText())
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: value)
-                Text(caption)
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                if let note {
-                    Text(note)
+        SectionCard {
+            HStack(alignment: .center, spacing: Look.Space.medium) {
+                HeroOrb(kind: kind, size: CleanerStyle.headerOrb, isActive: isScanning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(value)
+                        .font(.title2.weight(.semibold))
+                        .monospacedDigit()
+                        .contentTransition(reduceMotion ? .identity : .numericText())
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: value)
+                    Text(caption)
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .frame(maxWidth: 620, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let note {
+                        Text(note)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: Look.Space.large)
+                trailing()
             }
-            Spacer(minLength: Look.Space.large)
-            trailing()
+            .padding(PageMetrics.rowInset)
         }
-        .padding(.horizontal, PageMetrics.margin)
-        .padding(.vertical, 20)
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
-        .background { AreaBackdrop(tint: kind.tint).clipShape(shape) }
-        .overlay {
-            shape.strokeBorder(kind.tint.opacity(contrast == .increased ? 0.7 : 0.2),
-                               lineWidth: contrast == .increased ? 1 : 0.5)
-        }
-        .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
     }
 }
 
@@ -56,92 +49,44 @@ extension AreaHeader where Trailing == EmptyView {
     }
 }
 
-/// One area on the Checkup grid. The whole card is a button that opens the area's page.
+/// One area on the Checkup grid: a grouped card that opens the area's page.
+/// It looks like the rest of the window's grouped content; pressing it dims it,
+/// as a button does, and a chevron says it leads somewhere.
 struct AreaCard: View {
     let result: AreaResult
     let isScanning: Bool
     let index: Int
     let action: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-
     var body: some View {
         Button(action: action) {
             AreaCardFace(result: result, isScanning: isScanning)
         }
-        .buttonStyle(AreaCardButtonStyle(tint: result.area.tint))
+        .buttonStyle(AreaCardButtonStyle())
         .accessibilityLabel("\(result.area.title), \(result.headline) \(result.unit), \(result.detail)")
         .accessibilityHint("Opens \(result.area.title)")
-        .opacity(shown ? 1 : 0)
-        .offset(y: shown || reduceMotion ? 0 : 12)
-        .onAppear {
-            guard !shown else { return }
-            if reduceMotion {
-                withAnimation(.easeOut(duration: 0.2)) { shown = true }
-            } else {
-                withAnimation(.spring(duration: 0.45, bounce: 0.2).delay(0.06 * Double(index))) {
-                    shown = true
-                }
-            }
-        }
     }
 }
 
 private struct AreaCardButtonStyle: ButtonStyle {
-    let tint: Color
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeBody(configuration: Configuration) -> some View {
-        AreaCardSurface(tint: tint, isPressed: configuration.isPressed) {
-            configuration.label
-        }
-    }
-}
-
-/// The card's background, shadow, hover lift and press scale. Glass on macOS 26,
-/// material before that, and a solid card with a tint outline under Reduce Transparency.
-private struct AreaCardSurface<Content: View>: View {
-    let tint: Color
-    let isPressed: Bool
-    @ViewBuilder let content: () -> Content
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var hovered = false
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Look.Radius.panel, style: .continuous)
-        content()
-            .padding(Look.Space.large)
-            .frame(maxWidth: .infinity, minHeight: CleanerStyle.cardHeight,
-                   maxHeight: CleanerStyle.cardHeight, alignment: .leading)
-            .background {
-                ZStack {
-                    AreaBackdrop(tint: tint).clipShape(shape)
-                    cardFill(shape)
+        let shape = RoundedRectangle(cornerRadius: PageMetrics.cardRadius, style: .continuous)
+        configuration.label
+            .padding(PageMetrics.rowInset)
+            .frame(maxWidth: .infinity, minHeight: CleanerStyle.cardHeight, alignment: .topLeading)
+            .background(.quinary, in: shape)
+            .overlay {
+                shape.strokeBorder(Color(nsColor: .separatorColor).opacity(contrast == .increased ? 1 : 0.6),
+                                   lineWidth: contrast == .increased ? 1 : 0.5)
+            }
+            .overlay {
+                if configuration.isPressed {
+                    shape.fill(Color.primary.opacity(0.06))
                 }
             }
             .contentShape(shape)
-            .shadow(color: .black.opacity(hovered ? 0.16 : 0.08),
-                    radius: hovered ? 12 : 4, y: hovered ? 4 : 2)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: hovered)
-            .scaleEffect(isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: isPressed)
-            .onHover { hovered = $0 }
-    }
-
-    @ViewBuilder
-    private func cardFill(_ shape: RoundedRectangle) -> some View {
-        if reduceTransparency {
-            ZStack {
-                shape.fill(Color(nsColor: .controlBackgroundColor))
-                shape.strokeBorder(tint.opacity(0.5), lineWidth: 1)
-            }
-        } else if #available(macOS 26, *) {
-            Color.clear.glassEffect(.regular.tint(tint.opacity(0.12)), in: shape)
-        } else {
-            shape.fill(.regularMaterial)
-        }
     }
 }
 
@@ -150,41 +95,32 @@ private struct AreaCardFace: View {
     let isScanning: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: Look.Space.small) {
-                HStack(spacing: Look.Space.small) {
-                    Image(systemName: result.area.symbol)
-                        .foregroundStyle(result.area.tint)
-                    Text(result.area.title)
-                        .font(.headline)
-                }
-                Spacer(minLength: Look.Space.small)
+        VStack(alignment: .leading, spacing: Look.Space.medium) {
+            HStack(alignment: .center, spacing: Look.Space.small) {
                 HeroOrb(kind: CleanerHeroKind(result.area), size: CleanerStyle.cardOrb, isActive: isScanning)
-                    .offset(x: 8, y: -8)
+                Text(result.area.title)
+                    .font(.headline)
+                Spacer(minLength: Look.Space.small)
+                Image(systemName: "chevron.right")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: Look.Space.small) {
-                VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Look.Space.tight) {
                     Text(result.headline)
-                        .font(.title.weight(.bold))
-                        .fontDesign(.rounded)
+                        .font(.title2.weight(.semibold))
                         .monospacedDigit()
                     Text(result.unit)
-                        .font(.title3)
-                    Text(result.detail)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .font(.body)
                 }
-                Spacer(minLength: 0)
-                Text("Review")
-                    .font(.callout.weight(.medium))
-                    .padding(.horizontal, Look.Space.medium)
-                    .padding(.vertical, 6)
-                    .background(.quaternary, in: Capsule())
+                Text(result.detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
         }
+        .foregroundStyle(.primary)
     }
 }
 
@@ -221,30 +157,40 @@ struct SelectionBar<Actions: View>: View {
     }
 }
 
-/// Centered progress for a scan: the orb inside a ring, a message and a Stop button.
+/// Progress for a scan, centered in the page: the area's icon, a standard
+/// progress bar (determinate when the scan knows how far it is), a message and
+/// a Stop button.
 struct ScanningState: View {
     let kind: CleanerHeroKind
     let message: String
     let progress: Double?
-    let onStop: () -> Void
+    /// Shows a Stop button when set.
+    let onStop: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: Look.Space.large * 1.5) {
-            ZStack {
-                ScanRing(progress: progress, tint: kind.tint)
-                    .frame(width: CleanerStyle.heroOrb + 28, height: CleanerStyle.heroOrb + 28)
-                HeroOrb(kind: kind, size: CleanerStyle.heroOrb, isActive: true)
+        VStack(spacing: Look.Space.large) {
+            HeroOrb(kind: kind, size: CleanerStyle.heroOrb, isActive: true)
+            Group {
+                if let progress {
+                    ProgressView(value: min(max(progress, 0), 1))
+                } else {
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                }
             }
+            .frame(maxWidth: 320)
             Text(message)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .multilineTextAlignment(.center)
-            Button("Stop", action: onStop)
-                .buttonStyle(.bordered)
+            if let onStop {
+                Button("Stop", action: onStop)
+                    .keyboardShortcut(.cancelAction)
+            }
         }
-        .frame(maxWidth: 560)
-        .padding(Look.Space.large * 1.5)
+        .frame(maxWidth: 480)
+        .padding(Look.Space.section)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -253,7 +199,7 @@ struct ScanningState: View {
     AreaHeader(kind: .cleanup, value: "6.9 GB", caption: "of junk found · 6.1 GB safe to remove",
                note: "Caches, logs and downloads.", isScanning: false)
         .padding(24)
-        .frame(width: 880)
+        .frame(width: 760)
 }
 
 #Preview("Area cards") {

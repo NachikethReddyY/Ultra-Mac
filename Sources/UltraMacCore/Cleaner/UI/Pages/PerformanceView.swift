@@ -15,13 +15,9 @@ struct PerformanceView: View {
     var body: some View {
         Group {
             if store.memory == nil {
-                VStack(spacing: Look.Space.large) {
-                    HeroOrb(kind: .performance, size: CleanerStyle.heroOrb, isActive: true)
-                    Text(store.phase.runningMessage ?? "Checking processes…")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ScanningState(kind: .performance,
+                              message: store.phase.runningMessage ?? "Checking processes…",
+                              progress: nil, onStop: nil)
             } else {
                 ScrollViewReader { proxy in
                     AreaPage(kind: .performance) {

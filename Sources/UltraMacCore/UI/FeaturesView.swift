@@ -118,22 +118,32 @@ struct FeaturesView: View {
     }
 }
 
-/// The app-icon-style tile at the start of a cell: a white symbol on a
-/// gradient in the category's color.
+/// The icon tile used for every feature and Cleaner area, in the style of
+/// System Settings: a white symbol on a rounded square filled with a system
+/// color. The corner radius scales with the tile (about 22% of its side), so a
+/// 20-point sidebar icon and a 64-point empty-state icon have the same shape.
+/// The glyph is artwork scaled to the tile, so it is sized from the side rather
+/// than from a text style.
 struct FeatureIcon: View {
     let symbol: String
     let tint: Color
-    var side: CGFloat = 56
+    var side: CGFloat = 40
+
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Look.Radius.icon(for: side), style: .continuous)
         Image(systemName: symbol)
-            .font(.system(size: side * 0.46, weight: .semibold))
+            .font(.system(size: side * 0.5, weight: .medium))
+            .symbolRenderingMode(.monochrome)
             .foregroundStyle(.white)
             .frame(width: side, height: side)
-            .background(
-                LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .top, endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: Look.Radius.icon, style: .continuous)
-            )
+            .background(tint.gradient, in: shape)
+            .overlay {
+                if contrast == .increased {
+                    shape.strokeBorder(Color.primary.opacity(0.5), lineWidth: 1)
+                }
+            }
             .accessibilityHidden(true)
     }
 }

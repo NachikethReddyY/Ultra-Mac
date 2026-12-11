@@ -22,11 +22,14 @@ extension CleanerArea {
 }
 
 /// Sizes shared by the Cleaner screens. Only these numbers, not ad hoc values.
+/// Icons follow the System Settings scale: small in rows and cards, larger in
+/// a page header, largest in an empty or intro state.
 enum CleanerStyle {
-    static let cardHeight: CGFloat = 180
-    static let headerOrb: CGFloat = 72
-    static let cardOrb: CGFloat = 64
-    static let heroOrb: CGFloat = 168
+    /// The least height of a Checkup card. Cards grow with larger text sizes.
+    static let cardHeight: CGFloat = 128
+    static let headerOrb: CGFloat = 40
+    static let cardOrb: CGFloat = 28
+    static let heroOrb: CGFloat = 64
 }
 
 /// Colors for the disk map. Top-level folders take the next hue; deeper rings

@@ -211,10 +211,11 @@ struct DiskAnalyzerView: View {
 
     private var intro: some View {
         ContentUnavailableView {
-            HeroOrb(kind: .disk, size: 120)
-            Text("See What Fills Your Disk")
-                .font(.title.weight(.bold))
-                .foregroundStyle(.primary)
+            Label {
+                Text("See What Fills Your Disk")
+            } icon: {
+                HeroOrb(kind: .disk, size: CleanerStyle.heroOrb)
+            }
         } description: {
             Text("Scan your home folder or the whole disk. Large folders appear as bigger slices.")
         } actions: {
@@ -226,7 +227,6 @@ struct DiskAnalyzerView: View {
         }
         .controlSize(.large)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { AreaPageBackground(tint: CleanerHeroKind.disk.tint) }
     }
 
     // MARK: - Page
@@ -252,7 +252,7 @@ struct DiskAnalyzerView: View {
                     .padding(.horizontal, PageMetrics.margin)
                     .padding(.bottom, Look.Space.small)
             }
-            HStack(alignment: .top, spacing: 20) {
+            HStack(alignment: .top, spacing: Look.Space.xLarge) {
                 SectionCard { folderList(current) }
                     .frame(width: 340)
                     .frame(maxHeight: .infinity)

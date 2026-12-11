@@ -14,11 +14,6 @@ struct CheckupView: View {
 
     var body: some View {
         content
-            .background {
-                if !phase.isDone {
-                    AreaBackdrop(tint: CleanerHeroKind.checkup.tint, isAnimated: phase.isRunning)
-                }
-            }
             .toolbar { toolbarItems }
             .navigationSubtitle(subtitle)
             .onChange(of: phase.isDone) { _, done in
@@ -40,19 +35,22 @@ struct CheckupView: View {
 
     // MARK: - Toolbar and subtitle
 
-    /// Idle has its own Run button in the hero, so the toolbar only offers Run Again and Stop.
+    /// The page's one command is always in the same place: the toolbar's
+    /// primary action. It runs the checkup, runs it again, or stops it.
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             if phase.isRunning {
                 Button { service.cancelCheckup() } label: {
-                    Label("Stop", systemImage: "stop.circle")
+                    Label("Stop", systemImage: "stop.fill")
                 }
+                .help("Stop the checkup")
                 .keyboardShortcut(".", modifiers: .command)
-            } else if phase.isDone {
+            } else {
                 Button { service.runCheckup() } label: {
-                    Label("Run Again", systemImage: "arrow.clockwise")
+                    Label(phase.isDone ? "Run Again" : "Run Checkup", systemImage: "arrow.clockwise")
                 }
+                .help(phase.isDone ? "Check your Mac again" : "Check your Mac")
                 .keyboardShortcut("r", modifiers: .command)
             }
         }
@@ -70,83 +68,50 @@ struct CheckupView: View {
     // MARK: - Never run
 
     private var idleView: some View {
-        VStack(spacing: Look.Space.large * 1.5) {
-            HeroOrb(kind: .checkup, size: CleanerStyle.heroOrb)
-            VStack(spacing: Look.Space.small) {
-                Text("Check Your Mac")
-                    .font(.largeTitle.weight(.bold))
-                Text("One scan looks for junk, things worth a look, slowdowns, app updates and clutter. Nothing is removed until you review it.")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+        EmptyState(
+            title: "Check Your Mac",
+            message: "One scan looks for junk, things worth a look, slowdowns, app updates and clutter. Nothing is removed until you review it.",
+            kind: .checkup
+        ) {
             Button("Run Checkup") { service.runCheckup() }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.extraLarge)
-                .keyboardShortcut("r")
-            areaLabels
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
         }
-        .frame(maxWidth: 560)
-        .padding(Look.Space.large * 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var areaLabels: some View {
-        HStack(spacing: Look.Space.large) {
-            ForEach(CleanerArea.allCases) { area in
-                Label {
-                    Text(area.title)
-                } icon: {
-                    Image(systemName: area.symbol).foregroundStyle(area.tint)
-                }
-            }
-        }
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .labelStyle(.titleAndIcon)
-        .lineLimit(1)
     }
 
     // MARK: - Running
 
     private func runningView(_ message: String) -> some View {
-        VStack(spacing: Look.Space.large * 1.5) {
-            ZStack {
-                ScanRing(progress: service.checkupProgress, tint: CleanerHeroKind.checkup.tint)
-                    .frame(width: CleanerStyle.heroOrb + 28, height: CleanerStyle.heroOrb + 28)
-                HeroOrb(kind: .checkup, size: CleanerStyle.heroOrb, isActive: true)
-            }
-            VStack(spacing: Look.Space.small) {
-                Text("Checking Your Mac…")
-                    .font(.title.weight(.bold))
-                Text(message)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .multilineTextAlignment(.center)
-            }
-            VStack(alignment: .leading, spacing: Look.Space.small) {
-                ForEach(CleanerArea.allCases) { area in
-                    areaStatusRow(area)
+        ScrollView {
+            VStack(alignment: .leading, spacing: PageMetrics.sectionSpacing) {
+                AreaHeader(kind: .checkup, value: "Checking Your Mac…", caption: message, isScanning: true)
+                VStack(alignment: .leading, spacing: PageMetrics.headerGap) {
+                    if let progress = service.checkupProgress {
+                        ProgressView(value: min(max(progress, 0), 1))
+                    } else {
+                        ProgressView().progressViewStyle(.linear)
+                    }
+                }
+                .padding(.horizontal, Look.Space.tight)
+                AreaSection(title: "Areas") {
+                    CardRows(CleanerArea.allCases) { area in
+                        areaStatusRow(area)
+                    }
                 }
             }
-            .frame(width: 280)
+            .frame(maxWidth: Look.readableWidth, alignment: .leading)
+            .padding(PageMetrics.margin)
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: 560)
-        .padding(Look.Space.large * 2)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func areaStatusRow(_ area: CleanerArea) -> some View {
         let state = service.areaPhase(area)
-        return HStack(spacing: Look.Space.small) {
-            Image(systemName: area.symbol)
-                .foregroundStyle(area.tint)
-                .frame(width: 20)
-                .accessibilityHidden(true)
-            Text(area.title)
-                .font(.callout)
-            Spacer(minLength: Look.Space.small)
+        return CleanerRow(title: area.title) {
+            HeroOrb(kind: CleanerHeroKind(area), size: Look.Icon.row)
+        } trailing: {
             areaStatus(state)
                 .frame(width: 20)
                 .accessibilityLabel(statusLabel(state))
@@ -178,7 +143,7 @@ struct CheckupView: View {
 
     private var finishedView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Look.Space.large * 1.5) {
+            VStack(alignment: .leading, spacing: PageMetrics.sectionSpacing) {
                 if !service.hasFullDiskAccess {
                     FullDiskAccessBanner(onOpen: openFullDiskAccess)
                 }
@@ -188,8 +153,9 @@ struct CheckupView: View {
                 header
                 resultsBody
             }
-            .padding(Look.Space.large * 1.5)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: PageMetrics.readableWidth, alignment: .leading)
+            .padding(PageMetrics.margin)
+            .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !service.junkReviewItems.isEmpty {
@@ -211,15 +177,13 @@ struct CheckupView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Look.Space.large) {
-            VStack(alignment: .leading, spacing: Look.Space.tight) {
-                Text(service.checkupStopped ? "Checkup Stopped" : "Here’s What the Checkup Found")
-                    .font(.title.weight(.bold))
-            }
-            Spacer(minLength: Look.Space.large)
-            Button("Run Again") { service.runCheckup() }
-                .buttonStyle(.bordered)
-        }
+        let count = service.checkupSummary.withFindings.count
+        return AreaHeader(
+            kind: .checkup,
+            value: service.checkupStopped ? "Checkup Stopped" : (count == 0 ? "All Clear" : "\(count) \(count == 1 ? "Area Needs" : "Areas Need") a Look"),
+            caption: subtitle,
+            isScanning: false
+        )
     }
 
     @ViewBuilder
@@ -244,15 +208,8 @@ struct CheckupView: View {
                 }
             }
         } else if !service.checkupStopped {
-            VStack(spacing: Look.Space.medium) {
-                HeroOrb(kind: .checkup, size: 120)
-                Text("Your Mac Looks Tidy")
-                    .font(.title2.weight(.bold))
-                Text("Nothing needs your attention right now.")
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, Look.Space.large)
+            EmptyState(title: "Your Mac Looks Tidy", message: "Nothing needs your attention right now.",
+                       systemImage: "checkmark.circle", tint: Look.Status.ready)
         }
         if !service.checkupStopped, !summary.cleanAreas.isEmpty {
             Label("Nothing to do in \(Self.joined(summary.cleanAreas.map(\.title))).",

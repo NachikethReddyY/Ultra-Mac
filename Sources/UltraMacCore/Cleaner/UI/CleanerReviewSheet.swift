@@ -72,7 +72,7 @@ struct CleanerReviewSheet: View {
             RowIcon(.symbol("trash", .accentColor), size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.title2.weight(.bold))
+                    .font(.title3.weight(.semibold))
                 Text("\(CleanerFormat.count(ticked.count, "item")) selected, \(CleanerFormat.bytes(tickedBytes))")
                     .font(.body)
                     .foregroundStyle(.secondary)

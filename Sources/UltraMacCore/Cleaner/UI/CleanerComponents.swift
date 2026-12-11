@@ -66,9 +66,6 @@ struct CleanerItemRow: View {
         self.onIgnore = onIgnore
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered = false
-
     private var size: String { CleanerFormat.bytes(item.allocatedBytes) }
 
     private var note: String? {
@@ -99,10 +96,7 @@ struct CleanerItemRow: View {
         .padding(.horizontal, PageMetrics.rowInset)
         .padding(.vertical, PageMetrics.rowVertical)
         .frame(maxWidth: .infinity, minHeight: PageMetrics.richRowHeight, alignment: .leading)
-        .background { RowHighlight(isHovered: hovered) }
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
         .help(detail ?? "")
         .contextMenu { actions }
     }

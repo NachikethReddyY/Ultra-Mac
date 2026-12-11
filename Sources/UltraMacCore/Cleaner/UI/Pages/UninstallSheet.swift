@@ -17,21 +17,21 @@ struct UninstallSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-                .padding(.horizontal, 24)
-                .padding(.top, 24)
-                .padding(.bottom, 16)
+                .padding(.horizontal, PageMetrics.margin)
+                .padding(.top, PageMetrics.margin)
+                .padding(.bottom, Look.Space.large)
             if let report {
                 CleanerReportBanner(report: report, onUndo: { undo(report) })
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, PageMetrics.margin)
+                    .padding(.bottom, Look.Space.medium)
             }
             content
             Divider()
             footer
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
+                .padding(.horizontal, PageMetrics.margin)
+                .padding(.vertical, Look.Space.large)
         }
-        .frame(width: 680, height: 560)
+        .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 560)
         .task(id: app.id) { await loadPlan() }
     }
 
@@ -45,7 +45,7 @@ struct UninstallSheet: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Look.Space.tight) {
                 Text(app.name)
-                    .font(.title2.weight(.bold))
+                    .font(.title3.weight(.semibold))
                 Text(app.bundleID)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -58,8 +58,8 @@ struct UninstallSheet: View {
         if let plan {
             if let blocked = plan.blockedReason {
                 InfoCallout(title: blocked, systemImage: "lock")
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, PageMetrics.margin)
+                    .padding(.bottom, Look.Space.medium)
             }
             ScrollView {
                 SectionCard(lazy: true) {
@@ -72,8 +72,8 @@ struct UninstallSheet: View {
                         )
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 16)
+                .padding(.horizontal, PageMetrics.margin)
+                .padding(.bottom, Look.Space.large)
             }
             .frame(maxHeight: .infinity)
         } else {
