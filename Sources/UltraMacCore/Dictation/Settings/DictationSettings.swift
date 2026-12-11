@@ -52,6 +52,8 @@ public enum IndicatorPlacement: String, Codable, CaseIterable, Sendable, Identif
     case followDisplay
     case followPointer
     case fixed
+    /// In the Dynamic Island, beside the notch. Falls back to `followDisplay` when the island is off.
+    case notch
 
     public var id: String { rawValue }
     public var title: String {
@@ -59,6 +61,7 @@ public enum IndicatorPlacement: String, Codable, CaseIterable, Sendable, Identif
         case .followDisplay: "Bottom of the display the mouse is on"
         case .followPointer: "Beside the mouse pointer"
         case .fixed: "Stay on the display it appeared on"
+        case .notch: "In the notch"
         }
     }
 }

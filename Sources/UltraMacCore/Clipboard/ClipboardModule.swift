@@ -39,6 +39,7 @@ public final class ClipboardModule: FunModule {
     private var watcher: PasteboardWatcher?
     private var paster: ClipboardPaster?
     private let popup = ClipboardPopupController()
+    private var islandModel: ClipboardIslandModel?
 
     /// - Parameters:
     ///   - store: the history to use. Nil opens the default store on start.
@@ -75,12 +76,19 @@ public final class ClipboardModule: FunModule {
         )
         watcher.start()
         self.watcher = watcher
+        if let paster {
+            let model = ClipboardIslandModel(store: store, paster: paster)
+            islandModel = model
+            IslandCenter.shared.register(ClipboardIslandModel.tab(model: model))
+        }
     }
 
     public func stop() {
         watcher?.stop()
         watcher = nil
         popup.close()
+        IslandCenter.shared.unregister(tab: IslandTabID.clipboard)
+        islandModel = nil
     }
 
     private func openPopup() {
