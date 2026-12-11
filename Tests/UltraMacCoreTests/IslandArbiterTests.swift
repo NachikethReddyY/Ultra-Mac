@@ -230,3 +230,71 @@ struct IslandCompanionTests {
         #expect(center.companion == nil)
     }
 }
+
+@MainActor
+struct IslandPriorityTests {
+    @Test func testTheUsersOrderDecidesTheWings() {
+        let center = IslandCenter()
+        center.post(makeActivity("music", .media))
+        center.post(makeActivity("timer", .timer))
+        center.order = [.timer, .media, .progress]
+        #expect(center.current?.id == "timer")
+        #expect(center.companion?.id == "music")
+    }
+
+    @Test func testPromotingTheCompanionSwapsThem() {
+        let center = IslandCenter()
+        center.post(makeActivity("music", .media))
+        center.post(makeActivity("timer", .timer))
+        center.promote("timer")
+        #expect(center.current?.id == "timer")
+        #expect(center.companion?.id == "music")
+    }
+
+    @Test func testAPromotedActivityStillYieldsToTheHUD() {
+        let center = IslandCenter()
+        center.post(makeActivity("timer", .timer))
+        center.promote("timer")
+        center.post(makeActivity("volume", .hud))
+        #expect(center.current?.id == "volume")
+    }
+
+    @Test func testPromotionEndsWithTheActivity() {
+        let center = IslandCenter()
+        center.post(makeActivity("music", .media))
+        center.post(makeActivity("timer", .timer))
+        center.promote("timer")
+        center.end("timer")
+        #expect(center.promotedID == nil)
+    }
+
+    @Test func testSettingsOrderFillsInMissingKinds() {
+        var settings = IslandSettings()
+        settings.wingsOrder = ["timer", "nonsense"]
+        #expect(settings.activityOrder == [.timer, .media, .progress])
+    }
+}
+
+@MainActor
+struct IslandNavigationLayoutTests {
+    private func tab(_ id: String, _ order: Int) -> IslandTab {
+        IslandTab(id: id, title: id, symbol: "circle", order: order) { EmptyView() }
+    }
+
+    @Test func testThePillStartsInTheFixedOrder() {
+        let ids = [IslandTabID.clipboard, "timers", IslandTabID.calendar, IslandTabID.nowPlaying, IslandTabID.shelf, IslandTabID.home, "extra"]
+        let tabs = ids.enumerated().map { tab($1, $0) } + [tab(IslandTabID.apps, 1000)]
+        let pinned = IslandNavigationLayout.pinned(tabs, chosen: nil).map(\.id)
+        #expect(pinned == IslandNavigationLayout.defaultOrder)
+    }
+
+    @Test func testPinningKeepsTheUsersOrderAndCapacity() {
+        let tabs = (0..<8).map { tab("t\($0)", $0) }
+        var chosen = IslandNavigationLayout.toggle("t1", in: tabs, chosen: ["t0", "t1", "t2"])
+        #expect(chosen == ["t0", "t2"])
+        chosen = IslandNavigationLayout.toggle("t6", in: tabs, chosen: chosen)
+        #expect(chosen == ["t0", "t2", "t6"])
+        for id in ["t3", "t4", "t5", "t7"] { chosen = IslandNavigationLayout.toggle(id, in: tabs, chosen: chosen) }
+        #expect(chosen.count == IslandNavigationLayout.capacity)
+    }
+}

@@ -128,10 +128,10 @@ final class SystemHUDFeature: IslandFeature {
 
     private func show(_ reading: HUDReading) {
         guard let center else { return }
-        center.post(.transient(
-            id: Self.activityID, kind: .hud, seconds: Self.lifetime, wide: true,
+        center.post(IslandActivity.transient(
+            id: Self.activityID, kind: .hud, seconds: Self.lifetime,
             leading: { HUDGlyph(reading: reading) },
-            trailing: { HUDLevel(reading: reading) }
-        ))
+            trailing: { HUDPercent(reading: reading) }
+        ).detail(HUDLevel(reading: reading)))
     }
 }

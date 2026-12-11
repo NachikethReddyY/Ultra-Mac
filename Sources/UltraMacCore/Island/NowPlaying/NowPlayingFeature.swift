@@ -26,7 +26,7 @@ final class NowPlayingFeature: IslandFeature {
         policy = NowPlayingActivityPolicy()
         shown = .end
 
-        center.register(IslandTab(id: IslandTabID.nowPlaying, title: "Now Playing", symbol: "music.note", order: 0) { [weak center] in
+        center.register(IslandTab(id: IslandTabID.nowPlaying, title: "Now Playing", symbol: "music.note", order: 0, tint: IslandStyle.pink) { [weak center] in
             NowPlayingTabView(service: service) { center?.close() }
         })
         center.register(widget: NowPlayingWidget.make(service: service, center: center))

@@ -17,6 +17,19 @@ public struct IslandSettings: Codable, Equatable, Sendable {
     public var dynamicGlass = true
     /// Leaves the island out of screenshots and screen recordings.
     public var hiddenFromCapture = true
+    /// The colour the glass fades into at the bottom.
+    public var glassTint: IslandTint = .graphite
+    /// Pages in the navigation pill, in pill order. Nil until the user picks.
+    public var pinnedTabs: [String]?
+    /// Which kind of live activity wins the wings, by `IslandActivityKind.key`.
+    public var wingsOrder: [String] = IslandActivityKind.orderable.map(\.key)
+
+    /// `wingsOrder` as kinds, with any missing orderable kind added at the end.
+    public var activityOrder: [IslandActivityKind] {
+        var kinds = wingsOrder.compactMap(IslandActivityKind.init(key:)).filter { IslandActivityKind.orderable.contains($0) }
+        for kind in IslandActivityKind.orderable where !kinds.contains(kind) { kinds.append(kind) }
+        return kinds
+    }
 
     // Features.
     public var showsNowPlaying = true
@@ -42,12 +55,37 @@ public struct IslandSettings: Codable, Equatable, Sendable {
         read(.openOnDrag, &openOnDrag)
         read(.dynamicGlass, &dynamicGlass)
         read(.hiddenFromCapture, &hiddenFromCapture)
+        read(.glassTint, &glassTint)
+        read(.pinnedTabs, &pinnedTabs)
+        read(.wingsOrder, &wingsOrder)
         read(.showsNowPlaying, &showsNowPlaying)
         read(.replacesSystemHUD, &replacesSystemHUD)
         read(.showsShelf, &showsShelf)
         read(.showsCalendar, &showsCalendar)
         read(.showsTimers, &showsTimers)
         read(.showsBattery, &showsBattery)
+    }
+}
+
+/// Colours the glass can fade into.
+public enum IslandTint: String, Codable, CaseIterable, Sendable, Identifiable {
+    case graphite, midnight, forest, ember, rose
+
+    public var id: String { rawValue }
+    public var title: String { rawValue.capitalized }
+    /// The colour at the bottom of the open island, over the frosted glass.
+    public var red: Double { components.0 }
+    public var green: Double { components.1 }
+    public var blue: Double { components.2 }
+
+    private var components: (Double, Double, Double) {
+        switch self {
+        case .graphite: (0, 0, 0)
+        case .midnight: (0.05, 0.09, 0.32)
+        case .forest: (0.03, 0.22, 0.14)
+        case .ember: (0.34, 0.13, 0.02)
+        case .rose: (0.36, 0.05, 0.18)
+        }
     }
 }
 

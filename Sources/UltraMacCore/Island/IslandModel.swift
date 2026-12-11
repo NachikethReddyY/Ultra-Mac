@@ -33,7 +33,11 @@ final class IslandModel {
 
     var presentation: IslandPresentation {
         if isOpen { return .expanded }
-        if let current = center.current { return .peek(wide: current.wide, companion: center.companion != nil) }
+        if let current = center.current {
+            // A HUD is over in a moment; the companion circle waits it out.
+            let companion = center.companion != nil && current.kind != .hud
+            return .peek(wide: current.wide, companion: companion, tall: current.detail != nil)
+        }
         return .closed
     }
 

@@ -418,7 +418,10 @@ struct SystemHUDFeatureTests {
         #expect(center.activities.count == 1)
         let activity = center.activities["hud"]
         #expect(activity?.kind == .hud)
-        #expect(activity?.wide == true)
+        // The level bar lives in the detail row under the notch now, so the
+        // wings themselves stay narrow: glyph left, percentage right.
+        #expect(activity?.wide == false)
+        #expect(activity?.detail != nil)
         let remaining = activity?.expiresAt?.timeIntervalSinceNow ?? 0
         #expect(remaining > 1.0 && remaining <= 1.6)
 

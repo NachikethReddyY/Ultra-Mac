@@ -65,7 +65,7 @@ final class HomeFeature: IslandFeature {
     func start(center: IslandCenter) {
         self.center = center
         let store = HomeLayoutStore()
-        center.register(IslandTab(id: IslandTabID.home, title: "Home", symbol: "house.fill", order: -10) {
+        center.register(IslandTab(id: IslandTabID.home, title: "Home", symbol: "house.fill", order: -10, tint: IslandStyle.blue) {
             HomeView(center: center, store: store)
         })
         center.register(widget: IslandWidget(id: Self.dateWidgetID, title: "Date", symbol: "calendar", order: 100) {
@@ -101,13 +101,19 @@ private struct HomeView: View {
                 }
             }
         } trailing: {
-            IslandCircleButton(
-                editing ? "checkmark" : "square.grid.2x2.fill",
-                label: editing ? "Done" : "Choose widgets",
-                size: 28,
-                tint: editing ? IslandStyle.blue : nil
-            ) {
-                withAnimation(.snappy(duration: 0.3)) { editing.toggle() }
+            HStack(spacing: 8) {
+                IslandCircleButton(
+                    editing ? "checkmark" : "rectangle.3.group.fill",
+                    label: editing ? "Done" : "Choose widgets",
+                    size: 28,
+                    tint: editing ? IslandStyle.blue : nil
+                ) {
+                    withAnimation(.snappy(duration: 0.3)) { editing.toggle() }
+                }
+                IslandCircleButton("gearshape.fill", label: "Ultra Mac features", size: 28) {
+                    center.close()
+                    center.showFeatures?()
+                }
             }
         } content: {
             let shown = editing ? center.widgets : store.layout.visible(center.widgets)

@@ -25,7 +25,7 @@ final class TimersFeature: IslandFeature {
         self.store = store
         store.onChange = { [weak self] in self?.refresh() }
         store.onEvents = { [weak self] events in self?.announce(events) }
-        center.register(IslandTab(id: Self.tabID, title: "Timers", symbol: "timer", order: 3) {
+        center.register(IslandTab(id: Self.tabID, title: "Timers", symbol: "timer", order: 3, tint: IslandStyle.orange) {
             TimerDeckView(store: store)
         })
         center.register(widget: TimerWidget.make(store: store, center: center))

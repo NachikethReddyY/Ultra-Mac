@@ -29,28 +29,21 @@ struct IslandRootView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// A second live activity as its own black circle left of the island,
-    /// like the iPhone's split island. Clicking it opens that activity's tab.
+    /// A second live activity as its own small black circle just left of the
+    /// island, like the iPhone's split island. Clicking it opens that
+    /// activity's page; holding it and swiping towards the island makes it the
+    /// main activity.
     @ViewBuilder
     private func companion(_ presentation: IslandPresentation) -> some View {
-        if case .peek(_, true) = presentation, let activity = model.center.companion {
-            let size = model.geometry.notchSize.height
-            Button {
+        if case .peek(_, true, _) = presentation, let activity = model.center.companion {
+            CompanionBubble(activity: activity, diameter: IslandGeometry.companionDiameter(notch: model.geometry.notchSize)) {
                 model.center.open(tab: activity.tabID)
-            } label: {
-                activity.leading
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: size - 10, height: size - 10)
-                    .frame(width: size, height: size)
-                    .background(Circle().fill(.black))
-                    .contentShape(Circle())
+            } promote: {
+                withAnimation(IslandModel.openSpring) { model.center.promote(activity.id) }
             }
-            .buttonStyle(.plain)
-            .offset(x: -(size + IslandGeometry.companionGap))
+            .offset(x: -(IslandGeometry.companionDiameter(notch: model.geometry.notchSize) + IslandGeometry.companionGap))
             .id(activity.id)
             .transition(.scale(scale: 0.2, anchor: .trailing).combined(with: .opacity))
-            .accessibilityLabel("Second activity")
         }
     }
 
@@ -63,7 +56,12 @@ struct IslandRootView: View {
     private func island(_ presentation: IslandPresentation) -> some View {
         let shape = shape(presentation)
         ZStack(alignment: .top) {
-            IslandBackground(shape: shape, glass: presentation == .expanded && model.usesGlass, notchHeight: model.geometry.notchSize.height)
+            IslandBackground(
+                shape: shape,
+                glass: presentation == .expanded && model.usesGlass,
+                tint: model.settings.value.glassTint,
+                notchHeight: model.geometry.notchSize.height
+            )
             content(presentation)
                 .padding(.horizontal, shape.topRadius)
                 .transition(.asymmetric(
@@ -87,7 +85,7 @@ struct IslandRootView: View {
             Color.clear
         case .peek:
             if let activity = model.center.current {
-                PeekView(activity: activity, notchWidth: model.geometry.notchSize.width)
+                PeekView(activity: activity, notch: model.geometry.notchSize)
                     .id(activity.id)
             }
         case .expanded:
@@ -106,9 +104,11 @@ struct IslandRootView: View {
 private struct IslandBackground: View {
     let shape: NotchShape
     let glass: Bool
+    let tint: IslandTint
     let notchHeight: CGFloat
 
     var body: some View {
+        let bottom = Color(red: tint.red, green: tint.green, blue: tint.blue)
         GeometryReader { proxy in
             let solid = min(1, (notchHeight + 4) / max(proxy.size.height, 1))
             ZStack {
@@ -119,9 +119,9 @@ private struct IslandBackground: View {
                     stops: [
                         .init(color: .black, location: 0),
                         .init(color: .black, location: solid),
-                        .init(color: .black.opacity(0.86), location: min(1, solid + 0.2)),
-                        .init(color: .black.opacity(0.6), location: min(1, solid + 0.5)),
-                        .init(color: .black.opacity(0.38), location: 1),
+                        .init(color: bottom.opacity(0.88), location: min(1, solid + 0.2)),
+                        .init(color: bottom.opacity(0.62), location: min(1, solid + 0.5)),
+                        .init(color: bottom.opacity(0.42), location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom
                 ))
@@ -131,22 +131,31 @@ private struct IslandBackground: View {
     }
 }
 
-/// A live activity on both sides of the notch.
+/// A live activity on both sides of the notch, and its detail row under the
+/// notch when it has one.
 private struct PeekView: View {
     let activity: IslandActivity
-    let notchWidth: CGFloat
+    let notch: CGSize
 
     var body: some View {
-        HStack(spacing: 0) {
-            activity.leading
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 6)
-            Color.clear.frame(width: notchWidth)
-            activity.trailing
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 6)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                activity.leading
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 6)
+                Color.clear.frame(width: notch.width)
+                activity.trailing
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, 6)
+            }
+            .frame(height: notch.height)
+            if let detail = activity.detail {
+                detail
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
+                    .frame(maxHeight: .infinity)
+            }
         }
-        .frame(maxHeight: .infinity)
         .foregroundStyle(.white)
         .font(.system(size: 12, weight: .semibold))
         .lineLimit(1)
@@ -184,63 +193,108 @@ private struct ExpandedView: View {
     }
 }
 
-/// Glass buttons for the tabs: a pill of the others, and the open tab in its
-/// own circle beside it. Icons glide between the two when the tab changes.
+/// The navigation under the open island: a dark pill of pinned pages whose
+/// icons never move (the open page gets a light behind its icon), and an Apps
+/// button beside it for every page, Customise and Ultra Mac's own settings.
 private struct IslandNavigation: View {
     let model: IslandModel
-    @Namespace private var icons
+    @Namespace private var highlight
 
     var body: some View {
-        let active = model.activeTab
-        let others = model.visibleTabs.filter { $0.id != active?.id }
-        HStack(spacing: 10) {
-            if !others.isEmpty {
+        let active = model.activeTab?.id
+        let pinned = IslandNavigationLayout.pinned(model.visibleTabs, chosen: model.settings.value.pinnedTabs)
+        let inApps = !pinned.contains { $0.id == active }
+        HStack(spacing: 8) {
+            if !pinned.isEmpty {
                 HStack(spacing: 2) {
-                    ForEach(others) { tab in
-                        button(for: tab, selected: false)
+                    ForEach(pinned) { tab in
+                        button(symbol: tab.symbol, title: tab.title, tint: tab.tint, selected: tab.id == active) {
+                            model.select(tab.id)
+                        }
                     }
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 4)
                 .frame(height: IslandGeometry.navigationHeight)
-                .background { GlassCapsule() }
+                .background { PillBackground(shape: Capsule()) }
             }
-            if let active {
-                button(for: active, selected: true)
-                    .frame(width: IslandGeometry.navigationHeight, height: IslandGeometry.navigationHeight)
-                    .background { GlassCapsule(lit: true) }
+            button(symbol: "square.grid.2x2.fill", title: "Apps", tint: model.activeTab?.tint ?? IslandStyle.purple, selected: inApps) {
+                model.select(IslandTabID.apps)
             }
+            .frame(width: IslandGeometry.navigationHeight, height: IslandGeometry.navigationHeight)
+            .background { PillBackground(shape: Circle()) }
         }
-        .environment(\.colorScheme, .dark)
+        .animation(.snappy(duration: 0.28), value: active)
     }
 
-    private func button(for tab: IslandTab, selected: Bool) -> some View {
-        Button {
-            model.select(tab.id)
-        } label: {
-            Image(systemName: tab.symbol)
+    /// The open page's icon sits on a capsule in that page's own colour.
+    private func button(symbol: String, title: String, tint: Color, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white.opacity(selected ? 1 : 0.72))
-                .matchedGeometryEffect(id: tab.id, in: icons)
-                .frame(width: 34, height: 32)
+                .foregroundStyle(.white.opacity(selected ? 1 : 0.62))
+                .frame(width: 36, height: 32)
+                .background {
+                    if selected {
+                        Capsule().fill(tint.opacity(0.85))
+                            .matchedGeometryEffect(id: "selected", in: highlight)
+                    }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(tab.title)
-        .accessibilityLabel(tab.title)
+        .help(title)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// The pill's glass: Liquid Glass on macOS 26, a dark material before.
-private struct GlassCapsule: View {
-    var lit = false
+/// Near-black glass, so the pill reads on light and dark windows alike.
+private struct PillBackground<S: InsettableShape>: View {
+    let shape: S
 
     var body: some View {
-        if #available(macOS 26.0, *) {
-            Color.clear.glassEffect(.regular.tint(.black.opacity(lit ? 0.15 : 0.35)), in: Capsule())
-        } else {
-            Capsule().fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(.black.opacity(lit ? 0.2 : 0.4)))
+        ZStack {
+            shape.fill(.ultraThinMaterial)
+            shape.fill(.black.opacity(0.72))
+            shape.strokeBorder(.white.opacity(0.08), lineWidth: 1)
         }
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The companion circle. A tap opens its page; a swipe towards the island
+/// (to the right) swaps it into the wings.
+private struct CompanionBubble: View {
+    let activity: IslandActivity
+    let diameter: CGFloat
+    let open: () -> Void
+    let promote: () -> Void
+    @State private var drag: CGFloat = 0
+
+    var body: some View {
+        activity.leading
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: diameter - 10, height: diameter - 10)
+            .frame(width: diameter, height: diameter)
+            .background(Circle().fill(.black))
+            .contentShape(Circle())
+            .scaleEffect(drag > 0 ? 1.08 : 1)
+            .offset(x: min(drag, 24))
+            .onTapGesture(perform: open)
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { drag = max(0, $0.translation.width) }
+                    .onEnded { value in
+                        if value.translation.width > 14 { promote() }
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { drag = 0 }
+                    }
+            )
+            .animation(.snappy(duration: 0.15), value: drag > 0)
+            .accessibilityElement()
+            .accessibilityLabel("Second activity")
+            .accessibilityHint("Opens its page")
+            .accessibilityAction(named: "Make main") { promote() }
+            .accessibilityAddTraits(.isButton)
     }
 }

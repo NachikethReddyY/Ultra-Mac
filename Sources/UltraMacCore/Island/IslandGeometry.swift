@@ -18,7 +18,14 @@ public struct IslandGeometry: Equatable, Sendable {
     /// Fallback width of the pill on a screen without a notch.
     static let pillWidth: CGFloat = 190
     /// The circle for a second live activity, left of the island while closed.
-    public static let companionGap: CGFloat = 6
+    public static let companionGap: CGFloat = 4
+    /// The row under the notch a tall peek adds, for a level bar or a line of text.
+    public static let detailHeight: CGFloat = 30
+
+    /// A little smaller than the notch is tall, so it has room around it.
+    public static func companionDiameter(notch: CGSize) -> CGFloat {
+        max(18, notch.height - 6)
+    }
 
     /// The separate pill of tab buttons under the open island.
     public static let navigationHeight: CGFloat = 40
@@ -84,7 +91,7 @@ public struct IslandGeometry: Equatable, Sendable {
     public static func corners(for presentation: IslandPresentation) -> (top: CGFloat, bottom: CGFloat) {
         switch presentation {
         case .closed: (6, 10)
-        case .peek: (8, 13)
+        case .peek(_, _, let tall): (8, tall ? 20 : 13)
         case .expanded: (22, 38)
         }
     }
@@ -94,8 +101,11 @@ public struct IslandGeometry: Equatable, Sendable {
         switch presentation {
         case .closed:
             notchSize
-        case .peek(let wide, _):
-            CGSize(width: notchSize.width + Self.wingWidth * 2 + (wide ? 50 : 0), height: notchSize.height)
+        case .peek(let wide, _, let tall):
+            CGSize(
+                width: notchSize.width + Self.wingWidth * 2 + (wide ? 50 : 0),
+                height: notchSize.height + (tall ? Self.detailHeight : 0)
+            )
         case .expanded:
             CGSize(width: max(Self.expandedSize.width, notchSize.width + 120), height: Self.expandedSize.height)
         }
@@ -116,9 +126,9 @@ public struct IslandGeometry: Equatable, Sendable {
     /// Whether `point` (global coordinates) is over the island, with slop for rounding.
     public func contains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
         var rect = islandRect(for: presentation).insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop)
-        if case .peek(_, true) = presentation {
+        if case .peek(_, true, _) = presentation {
             // The companion circle sits left of the island.
-            let reach = Self.companionGap + notchSize.height
+            let reach = Self.companionGap + Self.companionDiameter(notch: notchSize)
             rect.origin.x -= reach
             rect.size.width += reach
         }
@@ -130,6 +140,20 @@ public struct IslandGeometry: Equatable, Sendable {
         }
         // The top edge extends past the screen so the pointer jammed against it counts.
         rect.size.height += 20
+        return rect.contains(point)
+    }
+
+    /// Whether `point` is over the companion circle left of a peeking island.
+    public func companionContains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
+        guard case .peek(_, true, _) = presentation else { return false }
+        let island = islandRect(for: presentation)
+        let diameter = Self.companionDiameter(notch: notchSize)
+        let rect = CGRect(
+            x: island.minX - Self.companionGap - diameter,
+            y: screenFrame.maxY - notchSize.height,
+            width: diameter + Self.companionGap,
+            height: notchSize.height + 20
+        )
         return rect.contains(point)
     }
 
@@ -145,8 +169,9 @@ public enum IslandPresentation: Equatable, Sendable {
     /// Just the notch.
     case closed
     /// A live activity on either side of the notch. `wide` gives text more
-    /// room; `companion` adds a circle for a second activity on the left.
-    case peek(wide: Bool, companion: Bool = false)
+    /// room; `companion` adds a circle for a second activity on the left;
+    /// `tall` adds a row under the notch for the activity's detail.
+    case peek(wide: Bool, companion: Bool = false, tall: Bool = false)
     /// Opened with tabs.
     case expanded
 }

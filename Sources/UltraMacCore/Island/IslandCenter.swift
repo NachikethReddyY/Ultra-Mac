@@ -19,6 +19,49 @@ public enum IslandActivityKind: Int, Comparable, CaseIterable, Sendable {
     case notice
 
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    /// The kinds the user may put in their own order. HUDs and live
+    /// activities always come first and notices last.
+    public static let orderable: [IslandActivityKind] = [.media, .timer, .progress]
+
+    /// A stable name for settings.
+    public var key: String {
+        switch self {
+        case .hud: "hud"
+        case .live: "live"
+        case .media: "media"
+        case .timer: "timer"
+        case .progress: "progress"
+        case .notice: "notice"
+        }
+    }
+
+    public init?(key: String) {
+        guard let kind = Self.allCases.first(where: { $0.key == key }) else { return nil }
+        self = kind
+    }
+
+    public var title: String {
+        switch self {
+        case .hud: "Volume and brightness"
+        case .live: "Calls and dictation"
+        case .media: "Music and video"
+        case .timer: "Timers and events"
+        case .progress: "Progress"
+        case .notice: "Notices"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .hud: "speaker.wave.2.fill"
+        case .live: "mic.fill"
+        case .media: "play.fill"
+        case .timer: "timer"
+        case .progress: "circle.dashed"
+        case .notice: "bell.fill"
+        }
+    }
 }
 
 /// One thing shown next to the notch while the island is closed.
@@ -35,6 +78,8 @@ public struct IslandActivity: Identifiable {
     public var trailing: AnyView
     /// Gives the wings more room for text.
     public var wide: Bool
+    /// A row under the notch, such as a level bar. Set with `detail(_:)`.
+    public var detail: AnyView?
     /// When set, the activity disappears on its own at this time.
     public var expiresAt: Date?
     /// The tab that opens when the activity is clicked.
@@ -58,6 +103,13 @@ public struct IslandActivity: Identifiable {
         self.wide = wide
         self.expiresAt = expiresAt
         self.tabID = tabID
+    }
+
+    /// The same activity with a row under the notch; the island grows taller to show it.
+    public func detail(_ view: some View) -> IslandActivity {
+        var copy = self
+        copy.detail = AnyView(view)
+        return copy
     }
 
     /// A convenience for activities that last a moment, such as a HUD.
@@ -88,14 +140,17 @@ public struct IslandTab: Identifiable {
     /// The island lets the panel take keyboard focus only while a tab that
     /// needs typing is showing, so full-screen apps keep focus otherwise.
     public var needsKeyboard: Bool
+    /// The colour of its icon in the Apps grid.
+    public var tint: Color
     public var content: () -> AnyView
 
-    public init(id: String, title: String, symbol: String, order: Int, needsKeyboard: Bool = false, @ViewBuilder content: @escaping () -> some View) {
+    public init(id: String, title: String, symbol: String, order: Int, needsKeyboard: Bool = false, tint: Color = IslandStyle.blue, @ViewBuilder content: @escaping () -> some View) {
         self.id = id
         self.title = title
         self.symbol = symbol
         self.order = order
         self.needsKeyboard = needsKeyboard
+        self.tint = tint
         self.content = { AnyView(content()) }
     }
 }
@@ -141,17 +196,39 @@ public enum IslandTabID {
     public static let shelf = "shelf"
     public static let calendar = "calendar"
     public static let clipboard = "clipboard"
+    /// Every page, as a grid of app icons.
+    public static let apps = "island.apps"
+    /// The island's look and behaviour, edited in the island.
+    public static let customise = "island.customise"
 }
 
 /// Orders the activities the closed island could show. Pure, for tests.
 public enum IslandArbiter {
     /// Live activities, most important first: by kind, then newest.
     @MainActor
-    public static func rank(_ activities: some Collection<IslandActivity>, now: Date) -> [IslandActivity] {
-        activities
+    ///
+    /// `order` is the user's order for the orderable kinds. `promoted` is an
+    /// activity the user swiped into the wings; it beats everything but HUDs
+    /// and live activities.
+    public static func rank(
+        _ activities: some Collection<IslandActivity>, now: Date,
+        order: [IslandActivityKind] = IslandActivityKind.orderable, promoted: String? = nil
+    ) -> [IslandActivity] {
+        func weight(_ activity: IslandActivity) -> Int {
+            switch activity.kind {
+            case .hud: return 0
+            case .live: return 1
+            case .notice: return 100
+            default:
+                if activity.id == promoted { return 2 }
+                return 3 + (order.firstIndex(of: activity.kind) ?? (10 + activity.kind.rawValue))
+            }
+        }
+        return activities
             .filter { ($0.expiresAt ?? .distantFuture) > now }
             .sorted { lhs, rhs in
-                if lhs.kind != rhs.kind { return lhs.kind < rhs.kind }
+                let left = weight(lhs), right = weight(rhs)
+                if left != right { return left < right }
                 if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
                 return lhs.id < rhs.id
             }
@@ -159,15 +236,21 @@ public enum IslandArbiter {
 
     /// The activity in the wings.
     @MainActor
-    public static func choose(from activities: some Collection<IslandActivity>, now: Date) -> IslandActivity? {
-        rank(activities, now: now).first
+    public static func choose(
+        from activities: some Collection<IslandActivity>, now: Date,
+        order: [IslandActivityKind] = IslandActivityKind.orderable, promoted: String? = nil
+    ) -> IslandActivity? {
+        rank(activities, now: now, order: order, promoted: promoted).first
     }
 
     /// The runner-up, shown as a small circle beside the island. Short
     /// notices never take it; they wait their turn in the wings.
     @MainActor
-    public static func companion(from activities: some Collection<IslandActivity>, now: Date) -> IslandActivity? {
-        let ranked = rank(activities, now: now)
+    public static func companion(
+        from activities: some Collection<IslandActivity>, now: Date,
+        order: [IslandActivityKind] = IslandActivityKind.orderable, promoted: String? = nil
+    ) -> IslandActivity? {
+        let ranked = rank(activities, now: now, order: order, promoted: promoted)
         guard ranked.count > 1 else { return nil }
         return ranked.dropFirst().first { $0.kind != .notice }
     }
@@ -205,6 +288,7 @@ public final class IslandCenter {
 
     public func end(_ id: String) {
         activities[id] = nil
+        if promotedID == id { promotedID = nil }
         scheduleExpiry()
     }
 
@@ -234,13 +318,27 @@ public final class IslandCenter {
 
     /// The activity to show now.
     public var current: IslandActivity? {
-        IslandArbiter.choose(from: activities.values, now: clock())
+        IslandArbiter.choose(from: activities.values, now: clock(), order: order, promoted: promotedID)
     }
 
     /// A second activity running at the same time, shown as a circle beside the island.
     public var companion: IslandActivity? {
-        IslandArbiter.companion(from: activities.values, now: clock())
+        IslandArbiter.companion(from: activities.values, now: clock(), order: order, promoted: promotedID)
     }
+
+    /// The user's order for the orderable kinds; the island module keeps it
+    /// in step with settings.
+    public var order: [IslandActivityKind] = IslandActivityKind.orderable
+    /// An activity the user swiped from the companion circle into the wings.
+    public private(set) var promotedID: String?
+
+    /// Puts an activity in the wings ahead of the user's order until it ends.
+    public func promote(_ id: String) {
+        promotedID = id
+    }
+
+    /// Opens Ultra Mac's own window on its features. Installed by the app.
+    @ObservationIgnored public var showFeatures: (@MainActor () -> Void)?
 
     /// Removes expired activities and wakes again at the next expiry.
     private func scheduleExpiry() {
@@ -249,6 +347,7 @@ public final class IslandCenter {
         let now = clock()
         let expired = activities.values.filter { ($0.expiresAt ?? .distantFuture) <= now }.map(\.id)
         for id in expired { activities[id] = nil }
+        if let promotedID, expired.contains(promotedID) { self.promotedID = nil }
         guard let next = activities.values.compactMap(\.expiresAt).min() else { return }
         expiryTimer = Timer.scheduledTimer(withTimeInterval: max(0.05, next.timeIntervalSince(now)), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleExpiry() }

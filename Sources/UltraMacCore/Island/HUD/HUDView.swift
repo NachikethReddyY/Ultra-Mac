@@ -34,28 +34,56 @@ struct HUDGlyph: View {
     }
 }
 
-/// The level bar and percentage right of the notch.
+/// The percentage right of the notch.
+struct HUDPercent: View {
+    let reading: HUDReading
+
+    var body: some View {
+        Text(reading.muted && reading.target == .volume ? "Muted" : "\(Int((reading.level * 100).rounded()))%")
+            .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.9))
+            .contentTransition(.numericText())
+            .animation(.snappy(duration: 0.14), value: reading.level)
+    }
+}
+
+/// The level across the row under the notch: a thick rounded bar that fills
+/// in the setting's colour, with a mark for each of the 16 key steps.
 struct HUDLevel: View {
     let reading: HUDReading
 
-    private static let barWidth: CGFloat = 70
+    private var tint: Color {
+        switch reading.target {
+        case .volume: reading.muted ? .white.opacity(0.35) : .white
+        case .brightness: IslandStyle.orange
+        case .keyboardLight: IslandStyle.blue
+        }
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
+        GeometryReader { proxy in
+            let level = CGFloat(min(max(reading.level, 0), 1))
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.25))
+                Capsule().fill(.white.opacity(0.18))
                 Capsule()
-                    .fill(.white)
-                    .frame(width: Self.barWidth * CGFloat(min(max(reading.level, 0), 1)))
+                    .fill(tint)
+                    .frame(width: max(8, proxy.size.width * level))
+                    .opacity(level > 0 ? 1 : 0)
+                // A hairline at each of the 16 key steps.
+                ForEach(1..<16, id: \.self) { step in
+                    Rectangle()
+                        .fill(.black.opacity(0.25))
+                        .frame(width: 1, height: 8)
+                        .offset(x: proxy.size.width * CGFloat(step) / 16 - 0.5)
+                }
             }
-            .frame(width: Self.barWidth, height: 5)
-            .animation(.snappy(duration: 0.14), value: reading.level)
-
-            Text("\(Int((reading.level * 100).rounded()))")
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.85))
-                .frame(width: 24, alignment: .trailing)
+            .frame(height: 8)
+            .frame(maxHeight: .infinity)
+            .animation(.snappy(duration: 0.16), value: reading.level)
         }
+        .accessibilityElement()
+        .accessibilityLabel("Level")
+        .accessibilityValue("\(Int((reading.level * 100).rounded())) percent")
     }
 }
 

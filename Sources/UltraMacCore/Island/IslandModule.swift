@@ -39,9 +39,20 @@ final class IslandModule: FunModule {
         let controller = IslandController(center: center, settings: settings)
         self.controller = controller
         controller.start()
+        let center = center
+        let settings = settings
+        center.register(IslandTab(id: IslandTabID.apps, title: "Apps", symbol: "square.grid.2x2.fill", order: 1000) {
+            IslandAppsView(center: center)
+        })
+        center.register(IslandTab(id: IslandTabID.customise, title: "Customise", symbol: "paintbrush.fill", order: 1001, tint: IslandStyle.purple) {
+            IslandCustomiseView(center: center, settings: settings)
+        })
+        center.order = settings.value.activityOrder
         settings.onChange = { [weak self] _, _ in
-            self?.controller?.applySettings()
-            self?.syncFeatures()
+            guard let self else { return }
+            self.center.order = self.settings.value.activityOrder
+            self.controller?.applySettings()
+            self.syncFeatures()
         }
         syncFeatures()
     }
@@ -52,6 +63,8 @@ final class IslandModule: FunModule {
         running = []
         controller?.stop()
         controller = nil
+        center.unregister(tab: IslandTabID.apps)
+        center.unregister(tab: IslandTabID.customise)
         center.isRunning = false
     }
 
