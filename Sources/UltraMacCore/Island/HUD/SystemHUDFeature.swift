@@ -31,15 +31,20 @@ final class SystemHUDFeature: IslandFeature {
     private let makeTap: () -> any HUDKeyTapping
     private let isTrusted: () -> Bool
     private let makeBackends: () -> Backends
+    private let requestTrust: () -> Void
 
     init(
         makeTap: @escaping () -> any HUDKeyTapping = { CGHUDKeyTap() },
         isTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
-        makeBackends: @escaping () -> Backends = { (CoreAudioVolume(), DisplayServicesBrightness(), KeyboardBacklight()) }
+        makeBackends: @escaping () -> Backends = { (CoreAudioVolume(), DisplayServicesBrightness(), KeyboardBacklight()) },
+        // Shows the system Accessibility prompt at most once per launch,
+        // shared with Poke so the user never sees two.
+        requestTrust: @escaping () -> Void = { _ = PresentationMode.requestAccessibility() }
     ) {
         self.makeTap = makeTap
         self.isTrusted = isTrusted
         self.makeBackends = makeBackends
+        self.requestTrust = requestTrust
     }
 
     func isEnabled(in settings: IslandSettings) -> Bool { settings.replacesSystemHUD }
@@ -49,9 +54,11 @@ final class SystemHUDFeature: IslandFeature {
         isStarted = true
         self.center = center
         activate()
+        // Without Accessibility macOS keeps its own HUD, so ask once.
+        if tap == nil, !isTrusted() { requestTrust() }
 
-        // Accessibility can be granted at any time. Never prompt from here; just
-        // notice when it arrives and when the app comes to the front.
+        // Accessibility can be granted at any time; notice when it arrives and
+        // when the app comes to the front.
         observers.append(DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
         ) { [weak self] _ in

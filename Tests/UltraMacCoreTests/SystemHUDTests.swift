@@ -378,7 +378,7 @@ struct SystemHUDFeatureTests {
 
     @Test("It follows the replace-system-HUD setting")
     func setting() {
-        let feature = SystemHUDFeature(makeTap: { FakeTap() }, isTrusted: { true }, makeBackends: backends)
+        let feature = SystemHUDFeature(makeTap: { FakeTap() }, isTrusted: { true }, makeBackends: backends, requestTrust: {})
         var settings = IslandSettings()
         settings.replacesSystemHUD = false
         #expect(!feature.isEnabled(in: settings))
@@ -389,7 +389,7 @@ struct SystemHUDFeatureTests {
     @Test("Without Accessibility no tap is created, so macOS keeps its HUD")
     func noAccessibility() {
         let tap = FakeTap()
-        let feature = SystemHUDFeature(makeTap: { tap }, isTrusted: { false }, makeBackends: backends)
+        let feature = SystemHUDFeature(makeTap: { tap }, isTrusted: { false }, makeBackends: backends, requestTrust: {})
         feature.start(center: IslandCenter())
         #expect(!tap.started)
         feature.stop()
@@ -399,7 +399,7 @@ struct SystemHUDFeatureTests {
     func tapFails() {
         let tap = FakeTap()
         tap.canStart = false
-        let feature = SystemHUDFeature(makeTap: { tap }, isTrusted: { true }, makeBackends: backends)
+        let feature = SystemHUDFeature(makeTap: { tap }, isTrusted: { true }, makeBackends: backends, requestTrust: {})
         feature.start(center: IslandCenter())
         #expect(!tap.started)
         feature.stop()
@@ -409,7 +409,7 @@ struct SystemHUDFeatureTests {
     func endToEnd() {
         let tap = FakeTap()
         let center = IslandCenter()
-        let feature = SystemHUDFeature(makeTap: { tap }, isTrusted: { true }, makeBackends: backends)
+        let feature = SystemHUDFeature(makeTap: { tap }, isTrusted: { true }, makeBackends: backends, requestTrust: {})
         feature.start(center: center)
         #expect(tap.started)
 
@@ -431,7 +431,7 @@ struct SystemHUDFeatureTests {
     @Test("Starting twice installs one tap")
     func startTwice() {
         var made = 0
-        let feature = SystemHUDFeature(makeTap: { made += 1; return FakeTap() }, isTrusted: { true }, makeBackends: backends)
+        let feature = SystemHUDFeature(makeTap: { made += 1; return FakeTap() }, isTrusted: { true }, makeBackends: backends, requestTrust: {})
         let center = IslandCenter()
         feature.start(center: center)
         feature.start(center: center)
