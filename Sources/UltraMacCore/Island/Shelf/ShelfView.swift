@@ -3,7 +3,9 @@ import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Shelf tab: a drop zone when empty, otherwise a row of tiles and a few buttons.
+/// The Shelf tab. "Shelf" and a count sit left of the camera, the AirDrop, zip
+/// and clear buttons right of it; the body is a row of large file tiles, or a
+/// big drop zone while the shelf is empty.
 struct ShelfView: View {
     let actions: ShelfActions
     private var store: ShelfStore { actions.store }
@@ -14,120 +16,149 @@ struct ShelfView: View {
     private static let dropTypes: [UTType] = [.fileURL, .url, .plainText, .image, .data]
 
     var body: some View {
-        Group {
-            if store.items.isEmpty {
-                emptyState
-            } else {
-                VStack(spacing: 6) {
-                    toolbar
+        IslandPage {
+            leading
+        } trailing: {
+            trailing
+        } content: {
+            Group {
+                if store.items.isEmpty {
+                    emptyState
+                } else {
                     tiles
                 }
             }
+            .overlay(alignment: .bottom) { statusPill }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onDrop(of: Self.dropTypes, isTargeted: $isDropTargeted) { providers in
             ShelfIngest.accept(providers, into: store)
         }
+        .animation(.snappy(duration: 0.25), value: store.items.isEmpty)
+        .animation(.easeOut(duration: 0.15), value: isDropTargeted)
         .onAppear { store.prune() }
         .onChange(of: store.items) { _, items in
             selection.formIntersection(items.map(\.id))
         }
     }
 
-    // MARK: Empty
+    // MARK: Header
 
-    private var emptyState: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-            .foregroundStyle(.white.opacity(isDropTargeted ? 0.85 : 0.3))
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.white.opacity(isDropTargeted ? 0.12 : 0))
-            )
-            .overlay {
-                VStack(spacing: 6) {
-                    Image(systemName: isDropTargeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
-                        .font(.system(size: 22, weight: .regular))
-                    Text("Drop files here")
-                        .font(.system(size: 13, weight: .medium))
-                }
-                .foregroundStyle(.white.opacity(isDropTargeted ? 1 : 0.65))
-            }
-            .padding(.vertical, 2)
-            .animation(.easeOut(duration: 0.15), value: isDropTargeted)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Shelf is empty. Drop files here.")
+    private var leading: some View {
+        HStack(spacing: 8) {
+            Text("Shelf").font(IslandStyle.title)
+            if !store.items.isEmpty { countCapsule }
+        }
     }
 
-    // MARK: Toolbar
+    private var countCapsule: some View {
+        let count = store.items.count
+        let selected = !selection.isEmpty
+        return Text(selected ? "\(selection.count) of \(count)" : "\(count)")
+            .font(IslandStyle.caption.weight(.bold))
+            .monospacedDigit()
+            .foregroundStyle(selected ? IslandStyle.blue : .white.opacity(0.75))
+            .padding(.horizontal, 9)
+            .frame(height: 22)
+            .background(Capsule().fill(selected ? IslandStyle.blue.opacity(0.26) : IslandStyle.fill))
+            .contentTransition(.numericText())
+            .accessibilityLabel(selected ? "\(selection.count) of \(count) selected" : "\(count) \(count == 1 ? "item" : "items")")
+    }
 
     /// The buttons act on the selection, or on everything when nothing is selected.
     private var targets: Set<ShelfItem.ID> {
         selection.isEmpty ? Set(store.items.map(\.id)) : selection
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 4) {
-            Text(summary)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
-                .lineLimit(1)
-            if let status = actions.status {
-                Text(status)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(1)
-                    .transition(.opacity)
-            }
-            Spacer(minLength: 8)
-            toolButton("Reveal in Finder", symbol: "folder") { actions.reveal(targets) }
-            toolButton("AirDrop", symbol: "airplayaudio") { actions.airDrop(targets) }
-            ShareLink(items: store.urls(for: targets)) {
-                toolLabel("square.and.arrow.up")
-            }
-            .buttonStyle(.plain)
-            .help("Share…")
-            toolButton("Compress to Zip", symbol: "doc.zipper") { actions.zip(targets) }
-                .disabled(actions.isBusy)
-            if actions.canShrink(targets) {
-                toolButton("Shrink with Optimiser", symbol: "arrow.down.right.and.arrow.up.left") { actions.shrink(targets) }
+    @ViewBuilder
+    private var trailing: some View {
+        if !store.items.isEmpty {
+            HStack(spacing: 6) {
+                if !selection.isEmpty, actions.canShrink(selection) {
+                    shrinkCapsule
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+                IslandCircleButton("airplayaudio", label: "AirDrop", size: 28) { actions.airDrop(targets) }
+                IslandCircleButton("doc.zipper", label: "Compress to Zip", size: 28) { actions.zip(targets) }
                     .disabled(actions.isBusy)
+                    .opacity(actions.isBusy ? 0.45 : 1)
+                IslandCircleButton(
+                    selection.isEmpty ? "trash" : "xmark.bin",
+                    label: selection.isEmpty ? "Clear All" : "Remove Selected",
+                    size: 28
+                ) {
+                    if selection.isEmpty { actions.clearAll() } else { actions.remove(selection) }
+                }
             }
-            toolButton(selection.isEmpty ? "Clear All" : "Remove Selected", symbol: selection.isEmpty ? "trash" : "xmark.bin") {
-                if selection.isEmpty { actions.clearAll() } else { actions.remove(selection) }
-            }
+            .animation(.snappy(duration: 0.25), value: selection.isEmpty)
         }
-        .frame(height: 24)
-        .animation(.easeOut(duration: 0.15), value: actions.status)
     }
 
-    private var summary: String {
-        let count = store.items.count
-        let noun = count == 1 ? "item" : "items"
-        return selection.isEmpty ? "\(count) \(noun)" : "\(selection.count) of \(count) selected"
-    }
-
-    private func toolButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { toolLabel(symbol) }
-            .buttonStyle(.plain)
-            .help(title)
-            .accessibilityLabel(title)
-    }
-
-    private func toolLabel(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.85))
-            .frame(width: 26, height: 22)
-            .background(Capsule().fill(.white.opacity(0.1)))
+    private var shrinkCapsule: some View {
+        Button { actions.shrink(selection) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 10, weight: .bold))
+                Text("Shrink").font(IslandStyle.caption.weight(.bold))
+            }
+            .foregroundStyle(IslandStyle.green)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Capsule().fill(IslandStyle.green.opacity(0.26)))
             .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(actions.isBusy)
+        .opacity(actions.isBusy ? 0.45 : 1)
+        .help("Shrink with Optimiser")
+        .accessibilityLabel("Shrink with Optimiser")
+    }
+
+    /// Short-lived result messages (zipped, shrunk, AirDrop trouble) float over the foot of the body.
+    @ViewBuilder
+    private var statusPill: some View {
+        if let status = actions.status {
+            Text(status)
+                .font(IslandStyle.caption.weight(.bold))
+                .foregroundStyle(IslandStyle.green)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: 24)
+                .background(Capsule().fill(IslandStyle.green.opacity(0.26)))
+                .background(Capsule().fill(.black.opacity(0.35)))
+                .padding(.bottom, 2)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .allowsHitTesting(false)
+        }
+    }
+
+    // MARK: Empty
+
+    private var emptyState: some View {
+        let tint = isDropTargeted ? IslandStyle.blue : Color.white
+        return RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(tint.opacity(isDropTargeted ? 0.9 : 0.3), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(isDropTargeted ? IslandStyle.blue.opacity(0.18) : Color.white.opacity(0.04))
+            )
+            .overlay {
+                VStack(spacing: 8) {
+                    Image(systemName: isDropTargeted ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
+                        .font(.system(size: 34, weight: .semibold))
+                        .contentTransition(.symbolEffect(.replace))
+                    Text("Drop files here").font(IslandStyle.body)
+                }
+                .foregroundStyle(isDropTargeted ? IslandStyle.blue : .white.opacity(0.65))
+            }
+            .padding(.bottom, 2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Shelf is empty. Drop files here.")
     }
 
     // MARK: Tiles
 
     private var tiles: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 8) {
+            LazyHStack(alignment: .top, spacing: 14) {
                 ForEach(store.items) { item in
                     ShelfTile(
                         item: item,
@@ -140,12 +171,14 @@ struct ShelfView: View {
                     .contextMenu { menu(for: item) }
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 4)
+            .frame(maxHeight: .infinity)
         }
         .overlay {
             if isDropTargeted {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(IslandStyle.blue.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(IslandStyle.blue.opacity(0.12)))
                     .allowsHitTesting(false)
             }
         }
@@ -190,35 +223,40 @@ struct ShelfView: View {
     }
 }
 
-/// One item: a thumbnail over a middle-truncated name.
+/// One item: a large rounded thumbnail over a middle-truncated name. A
+/// selected tile gets a blue ring and a blue name.
 private struct ShelfTile: View {
+    static let thumbnailSize: CGFloat = 84
+
     let item: ShelfItem
     let url: URL?
     let isSelected: Bool
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 7) {
             ShelfThumbnail(url: url)
-                .frame(width: 56, height: 56)
+                .frame(width: Self.thumbnailSize, height: Self.thumbnailSize)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(IslandStyle.blue, lineWidth: 3)
+                        .opacity(isSelected ? 1 : 0)
+                }
+                .overlay {
+                    if url == nil {
+                        // The file vanished since the last check; the next pass removes the tile.
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.5))
+                    }
+                }
             Text(item.name)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(IslandStyle.caption)
+                .foregroundStyle(isSelected ? IslandStyle.blue : .white.opacity(0.85))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(width: 76)
+                .frame(width: Self.thumbnailSize + 8)
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(.white.opacity(isSelected ? 0.2 : 0.06))
-        )
-        .overlay {
-            if url == nil {
-                // The file vanished since the last check; the next pass removes the tile.
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.black.opacity(0.5))
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.vertical, 4)
+        .animation(.easeOut(duration: 0.12), value: isSelected)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -235,12 +273,14 @@ private struct ShelfThumbnail: View {
             if let image {
                 Image(nsImage: image).resizable().scaledToFit()
             } else if let url {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit().padding(8)
             } else {
-                Image(systemName: "questionmark.square.dashed").resizable().scaledToFit().foregroundStyle(.secondary)
+                Image(systemName: "questionmark.square.dashed").resizable().scaledToFit().padding(20).foregroundStyle(.secondary)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .frame(width: ShelfTile.thumbnailSize, height: ShelfTile.thumbnailSize)
+        .background(Color.white.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: url) {
             image = nil
             guard let url else { return }
@@ -250,8 +290,9 @@ private struct ShelfThumbnail: View {
 
     private static func thumbnail(for url: URL) async -> NSImage? {
         let scale = NSScreen.main?.backingScaleFactor ?? 2
+        let side = ShelfTile.thumbnailSize
         let request = QLThumbnailGenerator.Request(
-            fileAt: url, size: CGSize(width: 56, height: 56), scale: scale,
+            fileAt: url, size: CGSize(width: side, height: side), scale: scale,
             representationTypes: .thumbnail
         )
         let representation = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
