@@ -1,0 +1,201 @@
+import CoreGraphics
+import Testing
+@testable import UltraMacCore
+
+struct IslandGeometryTests {
+    /// The built-in display of a 14-inch MacBook Pro, in points.
+    private let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    /// The menu-bar areas either side of the camera housing.
+    private let leftArea = CGRect(x: 0, y: 948, width: 662, height: 34)
+    private let rightArea = CGRect(x: 850, y: 948, width: 662, height: 34)
+
+    private func measureFourteenInch(safeAreaTop: CGFloat = 33.5) -> IslandGeometry {
+        IslandGeometry.measure(
+            screenFrame: screen,
+            safeAreaTop: safeAreaTop,
+            leftAuxiliary: leftArea,
+            rightAuxiliary: rightArea,
+            menuBarHeight: 37
+        )
+    }
+
+    // MARK: measure
+
+    @Test func testFourteenInchNotchIsMeasuredFromTheAuxiliaryAreas() {
+        let geometry = measureFourteenInch()
+        #expect(geometry.hasNotch)
+        #expect(geometry.notchSize.width == screen.width - leftArea.width - rightArea.width)
+        #expect(geometry.notchSize == CGSize(width: 188, height: 34))
+        #expect(geometry.screenFrame == screen)
+    }
+
+    @Test func testNotchHeightRoundsUpToWholePoints() {
+        #expect(measureFourteenInch(safeAreaTop: 33.5).notchSize.height == 34)
+        #expect(measureFourteenInch(safeAreaTop: 32).notchSize.height == 32)
+    }
+
+    @Test func testNotchWidthRoundsToWholePoints() {
+        let wideLeft = CGRect(x: 0, y: 948, width: 662.4, height: 34)
+        let geometry = IslandGeometry.measure(
+            screenFrame: screen,
+            safeAreaTop: 33.5,
+            leftAuxiliary: wideLeft,
+            rightAuxiliary: rightArea,
+            menuBarHeight: 37
+        )
+        // 1512 - 662.4 - 662 = 187.6, which rounds to 188.
+        #expect(geometry.notchSize.width == 188)
+    }
+
+    @Test func testNoSafeAreaFallsBackToAPill() {
+        let geometry = IslandGeometry.measure(
+            screenFrame: screen,
+            safeAreaTop: 0,
+            leftAuxiliary: leftArea,
+            rightAuxiliary: rightArea,
+            menuBarHeight: 37
+        )
+        #expect(!geometry.hasNotch)
+        #expect(geometry.notchSize.width == 190)
+        #expect(geometry.notchSize.height == 37)
+    }
+
+    @Test func testPillHeightIsAtLeastTwentyFourPoints() {
+        let short = IslandGeometry.measure(
+            screenFrame: screen,
+            safeAreaTop: 0,
+            leftAuxiliary: nil,
+            rightAuxiliary: nil,
+            menuBarHeight: 10
+        )
+        #expect(!short.hasNotch)
+        #expect(short.notchSize.width == 190)
+        #expect(short.notchSize.height == 24)
+    }
+
+    @Test func testMissingAuxiliaryAreaFallsBackToAPill() {
+        let geometry = IslandGeometry.measure(
+            screenFrame: screen,
+            safeAreaTop: 33.5,
+            leftAuxiliary: nil,
+            rightAuxiliary: rightArea,
+            menuBarHeight: 37
+        )
+        #expect(!geometry.hasNotch)
+        #expect(geometry.notchSize.width == 190)
+    }
+
+    @Test func testAuxiliaryAreasWiderThanTheScreenFallBackToAPill() {
+        let geometry = IslandGeometry.measure(
+            screenFrame: screen,
+            safeAreaTop: 33.5,
+            leftAuxiliary: CGRect(x: 0, y: 948, width: 800, height: 34),
+            rightAuxiliary: CGRect(x: 800, y: 948, width: 800, height: 34),
+            menuBarHeight: 37
+        )
+        #expect(!geometry.hasNotch)
+        #expect(geometry.notchSize.width == 190)
+    }
+
+    // MARK: panel frame
+
+    @Test func testPanelFrameIsFlushWithTheTopOfTheScreen() {
+        let panel = measureFourteenInch().panelFrame
+        #expect(panel.maxY == screen.maxY)
+        #expect(panel.size == IslandGeometry.panelSize)
+    }
+
+    @Test func testPanelFrameIsCentredOnTheScreen() {
+        // An offset screen with an even width, so the centre is a whole point.
+        let offset = CGRect(x: 100, y: 50, width: 1512, height: 982)
+        let geometry = IslandGeometry(screenFrame: offset, notchSize: CGSize(width: 188, height: 34), hasNotch: true)
+        let panel = geometry.panelFrame
+        #expect(panel.midX == offset.midX)
+        #expect(panel.maxY == offset.maxY)
+    }
+
+    // MARK: island size
+
+    @Test func testIslandSizeForEachPresentation() {
+        let geometry = measureFourteenInch()
+        #expect(geometry.islandSize(for: .closed) == CGSize(width: 188, height: 34))
+        #expect(geometry.islandSize(for: .peek(wide: false)) == CGSize(width: 356, height: 34))
+        #expect(geometry.islandSize(for: .peek(wide: true)) == CGSize(width: 416, height: 34))
+        #expect(geometry.islandSize(for: .expanded) == CGSize(width: 600, height: 230))
+    }
+
+    @Test func testPeekWingsAddTheWingWidthOnEachSide() {
+        let geometry = measureFourteenInch()
+        let narrow = geometry.islandSize(for: .peek(wide: false)).width
+        #expect(narrow == geometry.notchSize.width + IslandGeometry.wingWidth * 2)
+    }
+
+    @Test func testExpandedWidthGrowsPastAVeryWideNotch() {
+        let geometry = IslandGeometry(screenFrame: screen, notchSize: CGSize(width: 600, height: 34), hasNotch: true)
+        #expect(geometry.islandSize(for: .expanded).width == 720)
+        #expect(geometry.islandSize(for: .expanded).height == 230)
+    }
+
+    @Test func testPillGeometryUsesThePillWidthForPeek() {
+        let geometry = IslandGeometry.measure(
+            screenFrame: screen,
+            safeAreaTop: 0,
+            leftAuxiliary: nil,
+            rightAuxiliary: nil,
+            menuBarHeight: 24
+        )
+        #expect(geometry.islandSize(for: .closed).width == 190)
+        #expect(geometry.islandSize(for: .peek(wide: false)).width == 190 + IslandGeometry.wingWidth * 2)
+    }
+
+    // MARK: island rect
+
+    @Test func testIslandRectIsTopCentredOnTheNotch() {
+        let rect = measureFourteenInch().islandRect(for: .closed)
+        #expect(rect.midX == screen.midX)
+        #expect(rect.maxY == screen.maxY)
+        #expect(rect.size == CGSize(width: 188, height: 34))
+    }
+
+    // MARK: contains
+
+    @Test func testContainsIsTrueJustAboveTheScreenTopEdge() {
+        let geometry = measureFourteenInch()
+        let point = CGPoint(x: screen.midX, y: screen.maxY + 1)
+        #expect(geometry.contains(point, presentation: .closed))
+    }
+
+    @Test func testContainsAcceptsHitSlopAroundTheIsland() {
+        let geometry = measureFourteenInch()
+        let rect = geometry.islandRect(for: .closed)
+        let slop = IslandGeometry.hitSlop
+        // Inside the slop on the left and below the island.
+        #expect(geometry.contains(CGPoint(x: rect.minX - slop / 2, y: rect.midY), presentation: .closed))
+        #expect(geometry.contains(CGPoint(x: rect.midX, y: rect.minY - slop / 2), presentation: .closed))
+        // Beyond the slop.
+        #expect(!geometry.contains(CGPoint(x: rect.minX - slop - 2, y: rect.midY), presentation: .closed))
+        #expect(!geometry.contains(CGPoint(x: rect.midX, y: rect.minY - slop - 2), presentation: .closed))
+    }
+
+    @Test func testContainsIsFalseFarFromTheIsland() {
+        let geometry = measureFourteenInch()
+        #expect(!geometry.contains(CGPoint(x: 10, y: 10), presentation: .closed))
+        #expect(!geometry.contains(CGPoint(x: 10, y: 10), presentation: .expanded))
+    }
+
+    @Test func testContainsUsesTheSizeOfThePresentation() {
+        let geometry = measureFourteenInch()
+        // Inside the expanded island, well outside the closed notch.
+        let point = CGPoint(x: screen.midX + 200, y: screen.maxY - 100)
+        #expect(!geometry.contains(point, presentation: .closed))
+        #expect(geometry.contains(point, presentation: .expanded))
+    }
+
+    // MARK: drag zone
+
+    @Test func testDragZoneIsTheExpandedWidthAndCentred() {
+        let zone = measureFourteenInch().dragZone()
+        #expect(zone.width == 600)
+        #expect(zone.midX == screen.midX)
+    }
+}
