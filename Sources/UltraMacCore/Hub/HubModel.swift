@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Observation
+import OSLog
 
 /// Shared hub state over `ModuleRegistry`, `ShortcutStore`, and `HotkeyServing`.
 ///
@@ -345,11 +346,16 @@ public final class HubModel {
             hotkeyBindings.add(token, moduleID: moduleID, key: actionID)
             conflictOwners[key] = nil
         } catch HotkeyError.conflict(let owner) {
+            Self.hotkeyLog.error("\(moduleID, privacy: .public).\(actionID, privacy: .public): shortcut already taken by \(owner, privacy: .public)")
             conflictOwners[key] = owner
         } catch {
+            // Not a conflict the settings can show, so say it here rather than fail silently.
+            Self.hotkeyLog.error("\(moduleID, privacy: .public).\(actionID, privacy: .public): couldn't register shortcut: \(String(describing: error), privacy: .public)")
             conflictOwners[key] = nil
         }
     }
+
+    private static let hotkeyLog = Logger(subsystem: "com.funmac.app", category: "Hotkeys")
 
     /// Unregisters every token owned by `moduleID`.
     private func releaseAll(moduleID: String) {
