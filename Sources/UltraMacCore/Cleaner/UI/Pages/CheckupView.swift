@@ -87,14 +87,8 @@ struct CheckupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: PageMetrics.sectionSpacing) {
                 AreaHeader(kind: .checkup, value: "Checking Your Mac…", caption: message, isScanning: true)
-                VStack(alignment: .leading, spacing: PageMetrics.headerGap) {
-                    if let progress = service.checkupProgress {
-                        ProgressView(value: min(max(progress, 0), 1))
-                    } else {
-                        ProgressView().progressViewStyle(.linear)
-                    }
-                }
-                .padding(.horizontal, Look.Space.tight)
+                ProgressView(value: min(max(service.checkupProgress, 0), 1))
+                    .padding(.horizontal, Look.Space.tight)
                 AreaSection(title: "Areas") {
                     CardRows(CleanerArea.allCases) { area in
                         areaStatusRow(area)
