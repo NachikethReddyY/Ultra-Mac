@@ -22,6 +22,49 @@ public enum CaptureKind: String, CaseIterable, Sendable {
     }
 }
 
+/// What happens to a capture after it is taken. Every capture also goes into the
+/// searchable library, whichever is chosen.
+public enum AfterCapture: String, CaseIterable, Sendable {
+    /// Copied to the clipboard. No file in the save folder.
+    case copy
+    /// Copied, and saved to the save folder.
+    case copyAndSave
+
+    public var title: String {
+        switch self {
+        case .copy: "Copy to clipboard"
+        case .copyAndSave: "Copy and save to folder"
+        }
+    }
+}
+
+/// How long the screenshot library keeps a capture.
+public enum LibraryRetention: String, CaseIterable, Sendable {
+    case days30
+    case days90
+    case year
+    case forever
+
+    public var title: String {
+        switch self {
+        case .days30: "30 days"
+        case .days90: "90 days"
+        case .year: "1 year"
+        case .forever: "Forever"
+        }
+    }
+
+    /// The oldest capture to keep, or nil to keep everything.
+    public func cutoff(now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        switch self {
+        case .days30: calendar.date(byAdding: .day, value: -30, to: now)
+        case .days90: calendar.date(byAdding: .day, value: -90, to: now)
+        case .year: calendar.date(byAdding: .year, value: -1, to: now)
+        case .forever: nil
+        }
+    }
+}
+
 /// A file format a screenshot can be saved as.
 public enum ImageFormat: String, CaseIterable, Sendable {
     case png
@@ -133,6 +176,29 @@ public enum ScreenshotSettings {
 
     public static func setAINaming(_ on: Bool, defaults: UserDefaults = .standard) {
         defaults.set(on, forKey: aiNamingKey)
+    }
+
+    public static let afterCaptureKey = "funmac.screenshot.afterCapture"
+
+    /// What a capture does besides going into the library. Copy only by default:
+    /// nothing is written to the save folder unless the user asks for it.
+    public static func afterCapture(defaults: UserDefaults = .standard) -> AfterCapture {
+        defaults.string(forKey: afterCaptureKey).flatMap(AfterCapture.init(rawValue:)) ?? .copy
+    }
+
+    public static func setAfterCapture(_ value: AfterCapture, defaults: UserDefaults = .standard) {
+        defaults.set(value.rawValue, forKey: afterCaptureKey)
+    }
+
+    public static let libraryRetentionKey = "funmac.screenshot.libraryRetention"
+
+    /// How long the searchable library keeps captures. 90 days by default.
+    public static func libraryRetention(defaults: UserDefaults = .standard) -> LibraryRetention {
+        defaults.string(forKey: libraryRetentionKey).flatMap(LibraryRetention.init(rawValue:)) ?? .days90
+    }
+
+    public static func setLibraryRetention(_ value: LibraryRetention, defaults: UserDefaults = .standard) {
+        defaults.set(value.rawValue, forKey: libraryRetentionKey)
     }
 
     /// Chooses a folder, or nil to go back to the macOS screenshot folder.
