@@ -129,3 +129,16 @@ struct CalendarActivityTests {
         #expect(CalendarActivityPlanner.shortTitle("  ") == "Event")
     }
 }
+
+struct CalendarPageTextTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func relativeCountdownReadsInMinutesThenHours() {
+        #expect(CalendarPageText.relative(until: now.addingTimeInterval(20), now: now) == "in 1 min")
+        #expect(CalendarPageText.relative(until: now.addingTimeInterval(12 * 60), now: now) == "in 12 min")
+        #expect(CalendarPageText.relative(until: now.addingTimeInterval(59 * 60 + 1), now: now) == "in 1 h")
+        #expect(CalendarPageText.relative(until: now.addingTimeInterval(125 * 60), now: now) == "in 2 h 5 min")
+        #expect(CalendarPageText.relative(until: now.addingTimeInterval(3 * 3600), now: now) == "in 3 h")
+        #expect(CalendarPageText.relative(until: now, now: now) == "now")
+    }
+}

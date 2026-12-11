@@ -176,3 +176,18 @@ enum CalendarActivityPlanner {
         return String(trimmed.prefix(limit - 1)).trimmingCharacters(in: .whitespaces) + "…"
     }
 }
+
+// MARK: - Page text
+
+enum CalendarPageText {
+    /// "in 12 min", "in 2 h 5 min", "in 3 h"; "now" once it has started.
+    static func relative(until start: Date, now: Date) -> String {
+        let remaining = start.timeIntervalSince(now)
+        if remaining <= 0 { return "now" }
+        let minutes = max(1, Int((remaining / 60).rounded(.up)))
+        if minutes < 60 { return "in \(minutes) min" }
+        let hours = minutes / 60
+        let rest = minutes % 60
+        return rest == 0 ? "in \(hours) h" : "in \(hours) h \(rest) min"
+    }
+}

@@ -159,6 +159,24 @@ final class CalendarModel {
         center.close()
     }
 
+    // MARK: Day selection and Calendar.app
+
+    func select(day: Date) {
+        selectedDay = calendar.startOfDay(for: day)
+    }
+
+    func jumpToToday() {
+        select(day: Date())
+    }
+
+    /// Opens Calendar.app and closes the island.
+    func openCalendarApp() {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
+            NSWorkspace.shared.open(url)
+        }
+        center.close()
+    }
+
     // MARK: Live activity
 
     /// Posts, updates or ends the countdown, then sleeps until the next change.
@@ -217,139 +235,5 @@ final class CalendarModel {
             expiresAt: expiresAt,
             tabID: IslandTabID.calendar
         )
-    }
-}
-
-// MARK: - Tab
-
-private struct CalendarTabView: View {
-    let model: CalendarModel
-    let onJoin: (URL) -> Void
-
-    var body: some View {
-        switch model.access {
-        case .granted:
-            HStack(alignment: .top, spacing: 16) {
-                WeekStrip(model: model)
-                    .frame(width: 128)
-                DayEvents(model: model, onJoin: onJoin)
-                    .frame(maxWidth: .infinity)
-            }
-        case .denied:
-            VStack(spacing: 10) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.title2)
-                Text("Calendar access is off. Allow it to see your events here.")
-                    .font(.callout)
-                    .multilineTextAlignment(.center)
-                Button("Open Calendar Privacy Settings") { model.openPrivacySettings() }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .unknown:
-            VStack(spacing: 6) {
-                Image(systemName: "calendar").font(.title2)
-                Text("Waiting for calendar access…").font(.callout)
-            }
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-private struct WeekStrip: View {
-    let model: CalendarModel
-
-    var body: some View {
-        let calendar = Calendar.current
-        VStack(spacing: 2) {
-            ForEach(model.days, id: \.self) { day in
-                let selected = calendar.isDate(day, inSameDayAs: model.selectedDay)
-                let today = calendar.isDateInToday(day)
-                let count = CalendarWeek.events(on: day, from: model.events, calendar: calendar).count
-                Button {
-                    model.selectedDay = day
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(day.formatted(.dateTime.weekday(.abbreviated)))
-                            .frame(width: 34, alignment: .leading)
-                        Text(day.formatted(.dateTime.day()))
-                            .monospacedDigit()
-                            .frame(width: 24, height: 18)
-                            .background(Circle().fill(today ? Color.red : .clear))
-                        Spacer(minLength: 0)
-                        if count > 0 {
-                            Circle().fill(.white.opacity(0.6)).frame(width: 5, height: 5)
-                        }
-                    }
-                    .font(.system(size: 11, weight: today || selected ? .semibold : .regular))
-                    .padding(.horizontal, 6)
-                    .frame(height: 20)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(selected ? 0.16 : 0)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(selected || today ? .white : .white.opacity(0.7))
-                .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month()))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-    }
-}
-
-private struct DayEvents: View {
-    let model: CalendarModel
-    let onJoin: (URL) -> Void
-
-    var body: some View {
-        let events = CalendarWeek.events(on: model.selectedDay, from: model.events, calendar: .current)
-        if events.isEmpty {
-            VStack(spacing: 6) {
-                Image(systemName: "checkmark.circle").font(.title2)
-                Text("Nothing on this day").font(.callout)
-            }
-            .foregroundStyle(.white.opacity(0.55))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(events) { event in
-                        EventRow(event: event, onJoin: onJoin)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .scrollIndicators(.hidden)
-        }
-    }
-}
-
-private struct EventRow: View {
-    let event: CalendarEventInfo
-    let onJoin: (URL) -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(event.isAllDay ? "All day" : event.start.formatted(date: .omitted, time: .shortened))
-                .font(.system(size: 11, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.65))
-                .frame(width: 58, alignment: .leading)
-            Capsule()
-                .fill(Color(red: event.color.red, green: event.color.green, blue: event.color.blue))
-                .frame(width: 4, height: 28)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(event.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                if let location = event.location {
-                    Text(location).font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 4)
-            if let link = event.joinLink {
-                Button("Join") { onJoin(link.url) }
-                    .help("Join \(link.provider.rawValue)")
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .tint(.green)
-            }
-        }
     }
 }
