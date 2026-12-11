@@ -203,6 +203,9 @@ struct IslandGeometryTests {
         #expect(IslandGeometry.sideStackWidth(count: 0, notch: notch) == 0)
         #expect(IslandGeometry.sideStackWidth(count: 1, notch: notch) == diameter)
         #expect(IslandGeometry.sideStackWidth(count: 2, notch: notch) == diameter + step)
+        // Spaced out on hover: full circles side by side.
+        #expect(IslandGeometry.sideStackExpandedWidth(count: 1, notch: notch) == diameter)
+        #expect(IslandGeometry.sideStackExpandedWidth(count: 2, notch: notch) == diameter * 2 + IslandGeometry.sideGap)
     }
 
     @Test func testContainsReachesTheSideRowLeftOfTheIsland() {
@@ -218,6 +221,14 @@ struct IslandGeometryTests {
         )
         #expect(geometry.contains(leftmost, presentation: presentation))
         #expect(geometry.sideContains(leftmost, presentation: presentation))
+        // The hit area reaches the spaced-out row too, left of the collapsed one.
+        let spacedLeftmost = CGPoint(
+            x: rect.minX - IslandGeometry.sideGap
+                - IslandGeometry.sideStackExpandedWidth(count: 2, notch: geometry.notchSize) + diameter / 2,
+            y: leftmost.y
+        )
+        #expect(geometry.contains(spacedLeftmost, presentation: presentation))
+        #expect(geometry.sideContains(spacedLeftmost, presentation: presentation))
         // Below the row (beside the detail bar) is no longer over the circles.
         let below = CGPoint(x: leftmost.x, y: rect.minY + diameter / 2)
         #expect(!geometry.sideContains(below, presentation: presentation))

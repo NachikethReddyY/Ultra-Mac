@@ -36,6 +36,13 @@ public struct IslandGeometry: Equatable, Sendable {
         return diameter + CGFloat(count - 1) * max(1, diameter - sideOverlap)
     }
 
+    /// How wide the row gets when hovered circles space out to full size,
+    /// side by side. Hit areas use this, the widest the row ever gets.
+    public static func sideStackExpandedWidth(count: Int, notch: CGSize) -> CGFloat {
+        guard count > 0 else { return 0 }
+        return CGFloat(count) * sideDiameter(notch: notch) + CGFloat(count - 1) * sideGap
+    }
+
     /// The separate pill of tab buttons under the open island.
     public static let navigationHeight: CGFloat = 40
     public static let navigationGap: CGFloat = 10
@@ -136,8 +143,8 @@ public struct IslandGeometry: Equatable, Sendable {
     public func contains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
         var rect = islandRect(for: presentation).insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop)
         if case .peek(_, let side, _) = presentation, side > 0 {
-            // The side circles sit left of the island.
-            let reach = Self.sideGap + Self.sideStackWidth(count: side, notch: notchSize)
+            // The side circles sit left of the island, spaced out at their widest.
+            let reach = Self.sideGap + Self.sideStackExpandedWidth(count: side, notch: notchSize)
             rect.origin.x -= reach
             rect.size.width += reach
         }
@@ -158,9 +165,9 @@ public struct IslandGeometry: Equatable, Sendable {
         let island = islandRect(for: presentation)
         let diameter = Self.sideDiameter(notch: notchSize)
         let rect = CGRect(
-            x: island.minX - Self.sideGap - Self.sideStackWidth(count: side, notch: notchSize),
+            x: island.minX - Self.sideGap - Self.sideStackExpandedWidth(count: side, notch: notchSize),
             y: screenFrame.maxY - diameter - 6,
-            width: Self.sideStackWidth(count: side, notch: notchSize) + Self.sideGap,
+            width: Self.sideStackExpandedWidth(count: side, notch: notchSize) + Self.sideGap,
             height: diameter + 26
         )
         return rect.contains(point)

@@ -5,6 +5,9 @@ import SwiftUI
 struct IslandRootView: View {
     let model: IslandModel
     let onTap: () -> Void
+    /// True while the pointer rests on the side circles: they space out so
+    /// each one can be clicked on its own.
+    @State private var sideHovering = false
 
     var body: some View {
         let presentation = model.presentation
@@ -33,15 +36,18 @@ struct IslandRootView: View {
     /// the island, overlapping like stacked avatars, most important nearest
     /// the island and on top. Normally one (the runner-up); while a HUD is
     /// up, the activities it displaced sit here instead of vanishing.
-    /// Clicking a circle opens that activity's page; holding it and swiping
-    /// towards the island makes it the main activity.
+    /// Hovering the row spaces the circles out so each can be clicked;
+    /// clicking opens that activity's page, and holding a circle and
+    /// swiping it towards the island makes it the main activity.
     @ViewBuilder
     private func companion(_ presentation: IslandPresentation) -> some View {
         if case .peek(_, let side, _) = presentation, side > 0 {
             let notch = model.geometry.notchSize
             let diameter = IslandGeometry.sideDiameter(notch: notch)
-            let width = IslandGeometry.sideStackWidth(count: side, notch: notch)
-            HStack(spacing: -IslandGeometry.sideOverlap) {
+            let width = sideHovering
+                ? IslandGeometry.sideStackExpandedWidth(count: side, notch: notch)
+                : IslandGeometry.sideStackWidth(count: side, notch: notch)
+            HStack(spacing: sideHovering ? IslandGeometry.sideGap : -IslandGeometry.sideOverlap) {
                 // Most important last: nearest the island, and drawn on top.
                 ForEach(Array(model.center.sideStack.reversed())) { activity in
                     CompanionBubble(activity: activity, diameter: diameter) {
@@ -56,6 +62,10 @@ struct IslandRootView: View {
             // Centred on the notch row, even when the island grows tall.
             .padding(.top, max(0, (notch.height - diameter) / 2))
             .offset(x: -(width + IslandGeometry.sideGap))
+            .contentShape(Rectangle())
+            .onHover { hovering in
+                withAnimation(.snappy(duration: 0.25)) { sideHovering = hovering }
+            }
             .transition(.scale(scale: 0.2, anchor: .trailing).combined(with: .opacity))
         }
     }
