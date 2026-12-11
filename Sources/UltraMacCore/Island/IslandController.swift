@@ -67,7 +67,7 @@ final class IslandController {
 
     func start() {
         center.openHandler = { [weak self] tab in self?.open(tab: tab) }
-        center.closeHandler = { [weak self] in self?.close() }
+        center.closeHandler = { [weak self] in self?.close(reason: "a feature asked") }
         rebuild()
         installMonitors()
         let workspace = NSWorkspace.shared.notificationCenter
@@ -103,7 +103,7 @@ final class IslandController {
     }
 
     func toggle() {
-        if isOpen { close() } else { open(tab: nil) }
+        if isOpen { close(reason: "shortcut") } else { open(tab: nil) }
     }
 
     func open(tab: String?) {
@@ -118,8 +118,9 @@ final class IslandController {
         updateMousePassThrough(at: NSEvent.mouseLocation)
     }
 
-    func close() {
+    func close(reason: String) {
         guard let model else { return }
+        if model.isOpen { Self.log.notice("Island closing: \(reason, privacy: .public)") }
         hoverTimer?.invalidate()
         leaveTimer?.invalidate()
         openedByDrag = false
@@ -180,7 +181,7 @@ final class IslandController {
     private func setLocked(_ locked: Bool) {
         isLocked = locked
         if locked {
-            close()
+            close(reason: "screen locked")
             panel?.orderOut(nil)
         } else {
             panel?.orderFrontRegardless()
@@ -220,7 +221,7 @@ final class IslandController {
             dragChangeCount = NSPasteboard(name: .drag).changeCount
             // A click anywhere else closes the open island.
             if model.isOpen, !model.geometry.contains(point, presentation: .expanded), !local || event.window !== panel {
-                close()
+                close(reason: "clicked elsewhere")
             }
         case .leftMouseDragged:
             draggedTo(point, model: model)
@@ -292,7 +293,7 @@ final class IslandController {
             open(tab: nil)
         } else if swipeAccumulator < -Self.swipeThreshold, model.isOpen {
             swipeAccumulator = 0
-            close()
+            close(reason: "swiped up")
         }
         if event.phase == .ended || event.phase == .cancelled { swipeAccumulator = 0 }
     }
@@ -304,7 +305,7 @@ final class IslandController {
                 guard let self else { return }
                 self.leaveTimer = nil
                 guard let model = self.model, model.isOpen, !model.isDropTargeted else { return }
-                if !self.geometryContainsPointer() { self.close() }
+                if !self.geometryContainsPointer() { self.close(reason: "pointer left") }
             }
         }
     }

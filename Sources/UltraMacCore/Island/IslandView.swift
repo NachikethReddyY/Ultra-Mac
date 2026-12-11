@@ -12,6 +12,7 @@ struct IslandRootView: View {
         VStack(spacing: IslandGeometry.navigationGap) {
             island(presentation)
                 .frame(width: size.width, height: size.height)
+                .overlay(alignment: .leading) { companion(presentation) }
             if presentation == .expanded, !model.visibleTabs.isEmpty {
                 IslandNavigation(model: model)
                     .frame(height: IslandGeometry.navigationHeight)
@@ -26,6 +27,31 @@ struct IslandRootView: View {
         .animation(model.isOpen ? IslandModel.openSpring : IslandModel.closeSpring, value: presentation)
         .frame(width: IslandGeometry.panelSize.width, height: IslandGeometry.panelSize.height, alignment: .top)
         .environment(\.colorScheme, .dark)
+    }
+
+    /// A second live activity as its own black circle left of the island,
+    /// like the iPhone's split island. Clicking it opens that activity's tab.
+    @ViewBuilder
+    private func companion(_ presentation: IslandPresentation) -> some View {
+        if case .peek(_, true) = presentation, let activity = model.center.companion {
+            let size = model.geometry.notchSize.height
+            Button {
+                model.center.open(tab: activity.tabID)
+            } label: {
+                activity.leading
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: size - 10, height: size - 10)
+                    .frame(width: size, height: size)
+                    .background(Circle().fill(.black))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .offset(x: -(size + IslandGeometry.companionGap))
+            .id(activity.id)
+            .transition(.scale(scale: 0.2, anchor: .trailing).combined(with: .opacity))
+            .accessibilityLabel("Second activity")
+        }
     }
 
     private func shape(_ presentation: IslandPresentation) -> NotchShape {

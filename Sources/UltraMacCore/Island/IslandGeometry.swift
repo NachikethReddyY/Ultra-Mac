@@ -17,6 +17,9 @@ public struct IslandGeometry: Equatable, Sendable {
     public static let wingWidth: CGFloat = 48
     /// Fallback width of the pill on a screen without a notch.
     static let pillWidth: CGFloat = 190
+    /// The circle for a second live activity, left of the island while closed.
+    public static let companionGap: CGFloat = 6
+
     /// The separate pill of tab buttons under the open island.
     public static let navigationHeight: CGFloat = 40
     public static let navigationGap: CGFloat = 10
@@ -91,7 +94,7 @@ public struct IslandGeometry: Equatable, Sendable {
         switch presentation {
         case .closed:
             notchSize
-        case .peek(let wide):
+        case .peek(let wide, _):
             CGSize(width: notchSize.width + Self.wingWidth * 2 + (wide ? 50 : 0), height: notchSize.height)
         case .expanded:
             CGSize(width: max(Self.expandedSize.width, notchSize.width + 120), height: Self.expandedSize.height)
@@ -113,6 +116,12 @@ public struct IslandGeometry: Equatable, Sendable {
     /// Whether `point` (global coordinates) is over the island, with slop for rounding.
     public func contains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
         var rect = islandRect(for: presentation).insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop)
+        if case .peek(_, true) = presentation {
+            // The companion circle sits left of the island.
+            let reach = Self.companionGap + notchSize.height
+            rect.origin.x -= reach
+            rect.size.width += reach
+        }
         if presentation == .expanded {
             // The navigation pill hangs below the open island.
             let reach = Self.navigationGap + Self.navigationHeight
@@ -135,8 +144,9 @@ public struct IslandGeometry: Equatable, Sendable {
 public enum IslandPresentation: Equatable, Sendable {
     /// Just the notch.
     case closed
-    /// A live activity on either side of the notch. `wide` gives text more room.
-    case peek(wide: Bool)
+    /// A live activity on either side of the notch. `wide` gives text more
+    /// room; `companion` adds a circle for a second activity on the left.
+    case peek(wide: Bool, companion: Bool = false)
     /// Opened with tabs.
     case expanded
 }

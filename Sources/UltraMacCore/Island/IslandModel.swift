@@ -26,7 +26,7 @@ final class IslandModel {
 
     var presentation: IslandPresentation {
         if isOpen { return .expanded }
-        if let current = center.current { return .peek(wide: current.wide) }
+        if let current = center.current { return .peek(wide: current.wide, companion: center.companion != nil) }
         return .closed
     }
 

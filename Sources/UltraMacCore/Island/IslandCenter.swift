@@ -8,12 +8,13 @@ public enum IslandActivityKind: Int, Comparable, CaseIterable, Sendable {
     case hud
     /// Something that needs the user now: a call, dictation recording.
     case live
+    /// Music or video playing. Ahead of timers: what you are watching keeps
+    /// the wings, and a running timer moves to the companion circle.
+    case media
     /// A running timer or an event about to start.
     case timer
     /// Work in progress: optimising, cleaning, downloading.
     case progress
-    /// Music or video playing.
-    case media
     /// A short notice: a screenshot was taken, space was freed, battery low.
     case notice
 
@@ -107,17 +108,33 @@ public enum IslandTabID {
     public static let clipboard = "clipboard"
 }
 
-/// Picks the one activity the closed island shows. Pure, for tests.
+/// Orders the activities the closed island could show. Pure, for tests.
 public enum IslandArbiter {
+    /// Live activities, most important first: by kind, then newest.
     @MainActor
-    public static func choose(from activities: some Collection<IslandActivity>, now: Date) -> IslandActivity? {
+    public static func rank(_ activities: some Collection<IslandActivity>, now: Date) -> [IslandActivity] {
         activities
             .filter { ($0.expiresAt ?? .distantFuture) > now }
-            .min { lhs, rhs in
+            .sorted { lhs, rhs in
                 if lhs.kind != rhs.kind { return lhs.kind < rhs.kind }
                 if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
                 return lhs.id < rhs.id
             }
+    }
+
+    /// The activity in the wings.
+    @MainActor
+    public static func choose(from activities: some Collection<IslandActivity>, now: Date) -> IslandActivity? {
+        rank(activities, now: now).first
+    }
+
+    /// The runner-up, shown as a small circle beside the island. Short
+    /// notices never take it; they wait their turn in the wings.
+    @MainActor
+    public static func companion(from activities: some Collection<IslandActivity>, now: Date) -> IslandActivity? {
+        let ranked = rank(activities, now: now)
+        guard ranked.count > 1 else { return nil }
+        return ranked.dropFirst().first { $0.kind != .notice }
     }
 }
 
@@ -172,6 +189,11 @@ public final class IslandCenter {
     /// The activity to show now.
     public var current: IslandActivity? {
         IslandArbiter.choose(from: activities.values, now: clock())
+    }
+
+    /// A second activity running at the same time, shown as a circle beside the island.
+    public var companion: IslandActivity? {
+        IslandArbiter.companion(from: activities.values, now: clock())
     }
 
     /// Removes expired activities and wakes again at the next expiry.

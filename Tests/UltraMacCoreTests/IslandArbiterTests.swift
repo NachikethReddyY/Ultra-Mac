@@ -27,7 +27,7 @@ struct IslandArbiterTests {
     private let t0 = Date(timeIntervalSinceReferenceDate: 1_000_000)
 
     @Test func testKindPriorityFollowsDeclarationOrder() {
-        #expect(IslandActivityKind.allCases == [.hud, .live, .timer, .progress, .media, .notice])
+        #expect(IslandActivityKind.allCases == [.hud, .live, .media, .timer, .progress, .notice])
         #expect(IslandActivityKind.hud < .media)
         #expect(IslandActivityKind.notice > .media)
     }
@@ -204,5 +204,29 @@ struct IslandCenterTests {
         center.close()
         #expect(opened == [IslandTabID.shelf, nil])
         #expect(closed == 1)
+    }
+}
+
+@MainActor
+struct IslandCompanionTests {
+    @Test func testMediaKeepsTheWingsAndATimerBecomesTheCompanion() {
+        let center = IslandCenter()
+        center.post(makeActivity("timer", .timer))
+        center.post(makeActivity("music", .media))
+        #expect(center.current?.id == "music")
+        #expect(center.companion?.id == "timer")
+    }
+
+    @Test func testOneActivityHasNoCompanion() {
+        let center = IslandCenter()
+        center.post(makeActivity("music", .media))
+        #expect(center.companion == nil)
+    }
+
+    @Test func testNoticesNeverBecomeTheCompanion() {
+        let center = IslandCenter()
+        center.post(makeActivity("music", .media))
+        center.post(makeActivity("shot", .notice))
+        #expect(center.companion == nil)
     }
 }
