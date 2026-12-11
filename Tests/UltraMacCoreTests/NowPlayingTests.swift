@@ -589,3 +589,49 @@ struct NowPlayingLaunchTests {
         #expect(policy.update(hasTrack: true, isPlaying: true, now: t0.addingTimeInterval(1)).action == .show(expiresAt: nil))
     }
 }
+
+// MARK: - Artwork tint
+
+struct NowPlayingTintTests {
+    @Test func darkColoursAreBrightenedKeepingTheirHue() {
+        let dark = NowPlayingTint.RGB(red: 0.3, green: 0.05, blue: 0.05)
+        let result = NowPlayingTint.vivid(dark)
+        #expect(NowPlayingTint.hsb(of: result).brightness >= NowPlayingTint.minimumBrightness - 0.0001)
+        #expect(abs(NowPlayingTint.hsb(of: result).hue - NowPlayingTint.hsb(of: dark).hue) < 0.01)
+        #expect(result.red > result.green)
+    }
+
+    @Test func brightColoursAreLeftAlone() {
+        let bright = NowPlayingTint.RGB(red: 0.2, green: 0.9, blue: 0.4)
+        let result = NowPlayingTint.vivid(bright)
+        #expect(abs(result.red - bright.red) < 0.001)
+        #expect(abs(result.green - bright.green) < 0.001)
+        #expect(abs(result.blue - bright.blue) < 0.001)
+    }
+
+    @Test func blackBecomesALightGrey() {
+        let result = NowPlayingTint.vivid(.init(red: 0, green: 0, blue: 0))
+        #expect(result.red == result.green && result.green == result.blue)
+        #expect(result.red >= NowPlayingTint.minimumBrightness - 0.0001)
+    }
+
+    @Test func averagesPremultipliedPixelsAndIgnoresTransparent() {
+        // One opaque red pixel and one fully transparent pixel.
+        let mean = NowPlayingTint.average(premultipliedRGBA: [255, 0, 0, 255, 0, 0, 0, 0])
+        #expect(mean == .init(red: 1, green: 0, blue: 0))
+        #expect(NowPlayingTint.average(premultipliedRGBA: [0, 0, 0, 0]) == nil)
+    }
+
+    @Test func averagesASolidImage() {
+        let image = NSImage(size: NSSize(width: 40, height: 40), flipped: false) { rect in
+            NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+        let mean = NowPlayingTint.average(of: image)
+        #expect(mean != nil)
+        #expect((mean?.blue ?? 0) > 0.9)
+        #expect((mean?.red ?? 1) < 0.1)
+        #expect(NowPlayingTint.tint(for: nil) == nil)
+    }
+}
