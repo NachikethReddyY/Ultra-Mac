@@ -14,14 +14,21 @@ final class IslandModel {
     let settings: IslandSettingsStore
     var geometry: IslandGeometry
     private(set) var isOpen = false
-    var selectedTab: String?
+    /// The tab the island opens on: the last one used, Home at first.
+    var selectedTab: String? {
+        didSet { if let selectedTab { defaults.set(selectedTab, forKey: Self.lastTabKey) } }
+    }
+    static let lastTabKey = "funmac.island.lastTab"
+    @ObservationIgnored private let defaults: UserDefaults
     /// True while a file is dragged over the open island.
     var isDropTargeted = false
 
-    init(center: IslandCenter, settings: IslandSettingsStore, geometry: IslandGeometry) {
+    init(center: IslandCenter, settings: IslandSettingsStore, geometry: IslandGeometry, defaults: UserDefaults = .standard) {
         self.center = center
         self.settings = settings
         self.geometry = geometry
+        self.defaults = defaults
+        selectedTab = defaults.string(forKey: Self.lastTabKey) ?? IslandTabID.home
     }
 
     var presentation: IslandPresentation {

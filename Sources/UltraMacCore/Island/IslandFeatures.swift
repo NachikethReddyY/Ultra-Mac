@@ -6,6 +6,7 @@ import Foundation
 enum IslandFeatures {
     static func make() -> [any IslandFeature] {
         [
+            HomeFeature(),
             NowPlayingFeature(),
             SystemHUDFeature(),
             ShelfFeature(),

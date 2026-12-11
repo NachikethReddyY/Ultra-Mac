@@ -109,7 +109,8 @@ final class IslandController {
     func open(tab: String?) {
         guard let model, !isLocked else { return }
         let wasOpen = model.isOpen
-        model.open(tab: tab ?? (wasOpen ? nil : center.current?.tabID))
+        // No tab given (hover, swipe, shortcut): the last tab used.
+        model.open(tab: tab)
         if !wasOpen {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             pointerWasInsideOpen = geometryContainsPointer()

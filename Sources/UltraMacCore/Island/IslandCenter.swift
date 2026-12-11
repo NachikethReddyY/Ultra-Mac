@@ -100,8 +100,43 @@ public struct IslandTab: Identifiable {
     }
 }
 
+/// A card on the island's Home page. Features register widgets the same way
+/// they register tabs; the user picks which ones Home shows.
+@MainActor
+public struct IslandWidget: Identifiable {
+    public enum Size: Sendable { case small, wide }
+
+    public let id: String
+    public var title: String
+    public var symbol: String
+    /// Lower comes first.
+    public var order: Int
+    public var size: Size
+    /// Whether Home shows it before the user has chosen.
+    public var shownByDefault: Bool
+    /// The tab a click on the card's title opens, if any.
+    public var tabID: String?
+    public var content: () -> AnyView
+
+    public init(
+        id: String, title: String, symbol: String, order: Int, size: Size = .small,
+        shownByDefault: Bool = true, tabID: String? = nil,
+        @ViewBuilder content: @escaping () -> some View
+    ) {
+        self.id = id
+        self.title = title
+        self.symbol = symbol
+        self.order = order
+        self.size = size
+        self.shownByDefault = shownByDefault
+        self.tabID = tabID
+        self.content = { AnyView(content()) }
+    }
+}
+
 /// Well-known tab ids, so features can open each other's tabs.
 public enum IslandTabID {
+    public static let home = "home"
     public static let nowPlaying = "nowPlaying"
     public static let shelf = "shelf"
     public static let calendar = "calendar"
@@ -148,6 +183,7 @@ public final class IslandCenter {
 
     public private(set) var activities: [String: IslandActivity] = [:]
     public private(set) var tabs: [IslandTab] = []
+    public private(set) var widgets: [IslandWidget] = []
     /// True while the Dynamic Island feature is on. Providers can skip work when false.
     public internal(set) var isRunning = false
     /// Installed by the island controller.
@@ -180,6 +216,16 @@ public final class IslandCenter {
 
     public func unregister(tab id: String) {
         tabs.removeAll { $0.id == id }
+    }
+
+    public func register(widget: IslandWidget) {
+        widgets.removeAll { $0.id == widget.id }
+        widgets.append(widget)
+        widgets.sort { ($0.order, $0.id) < ($1.order, $1.id) }
+    }
+
+    public func unregister(widget id: String) {
+        widgets.removeAll { $0.id == id }
     }
 
     /// Opens the island, on `tab` if given.
