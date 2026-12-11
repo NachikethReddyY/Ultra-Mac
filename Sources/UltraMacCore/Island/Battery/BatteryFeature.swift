@@ -16,6 +16,7 @@ final class BatteryFeature: IslandFeature {
 
     func start(center: IslandCenter) {
         guard monitor == nil else { return }
+        BatteryWidget.register(in: center)
         let monitor = PowerMonitor(center: center)
         self.monitor = monitor
         monitor.start()
@@ -25,6 +26,7 @@ final class BatteryFeature: IslandFeature {
     }
 
     func stop() {
+        BatteryWidget.unregister()
         monitor?.stop()
         monitor = nil
         bluetooth?.stop()

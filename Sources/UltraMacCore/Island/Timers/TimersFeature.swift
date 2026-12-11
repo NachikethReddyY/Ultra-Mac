@@ -28,6 +28,7 @@ final class TimersFeature: IslandFeature {
         center.register(IslandTab(id: Self.tabID, title: "Timers", symbol: "timer", order: 3) {
             TimerDeckView(store: store)
         })
+        center.register(widget: TimerWidget.make(store: store, center: center))
         store.restore()
         refresh()
     }
@@ -38,6 +39,7 @@ final class TimersFeature: IslandFeature {
         center?.end(Self.activityID)
         center?.end(Self.doneActivityID)
         center?.unregister(tab: Self.tabID)
+        center?.unregister(widget: TimerWidget.id)
         store?.onChange = nil
         store?.onEvents = nil
         store = nil

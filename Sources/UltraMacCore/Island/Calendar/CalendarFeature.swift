@@ -56,6 +56,7 @@ final class CalendarModel {
         center.register(IslandTab(id: IslandTabID.calendar, title: "Calendar", symbol: "calendar", order: 2) { [self] in
             CalendarTabView(model: self, onJoin: { [weak self] url in self?.join(url) })
         })
+        center.register(widget: CalendarWidget.make(model: self, center: center))
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reload() }
@@ -79,6 +80,7 @@ final class CalendarModel {
         changeTimer = nil
         center.end(Self.activityID)
         center.unregister(tab: IslandTabID.calendar)
+        center.unregister(widget: CalendarWidget.id)
         postedKey = nil
     }
 

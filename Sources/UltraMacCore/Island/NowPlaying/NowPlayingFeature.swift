@@ -29,6 +29,7 @@ final class NowPlayingFeature: IslandFeature {
         center.register(IslandTab(id: IslandTabID.nowPlaying, title: "Now Playing", symbol: "music.note", order: 0) { [weak center] in
             NowPlayingTabView(service: service) { center?.close() }
         })
+        center.register(widget: NowPlayingWidget.make(service: service, center: center))
         service.didUpdate = { [weak self] in self?.refresh() }
         service.start()
         Self.log.notice("Now Playing started via \(service.backendName, privacy: .public)")
@@ -42,6 +43,7 @@ final class NowPlayingFeature: IslandFeature {
         service = nil
         center?.end(Self.activityID)
         center?.unregister(tab: IslandTabID.nowPlaying)
+        center?.unregister(widget: NowPlayingWidget.id)
         center = nil
         shown = .end
     }

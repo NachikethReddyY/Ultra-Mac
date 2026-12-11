@@ -80,6 +80,7 @@ public final class ClipboardModule: FunModule {
             let model = ClipboardIslandModel(store: store, paster: paster)
             islandModel = model
             IslandCenter.shared.register(ClipboardIslandModel.tab(model: model))
+            IslandCenter.shared.register(widget: ClipboardWidget.make(model: model))
         }
     }
 
@@ -88,6 +89,7 @@ public final class ClipboardModule: FunModule {
         watcher = nil
         popup.close()
         IslandCenter.shared.unregister(tab: IslandTabID.clipboard)
+        IslandCenter.shared.unregister(widget: ClipboardWidget.id)
         islandModel = nil
     }
 

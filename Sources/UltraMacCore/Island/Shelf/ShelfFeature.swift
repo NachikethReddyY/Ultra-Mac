@@ -31,6 +31,7 @@ final class ShelfFeature: IslandFeature {
         center.register(IslandTab(id: IslandTabID.shelf, title: "Shelf", symbol: "tray.full.fill", order: 1) {
             ShelfView(actions: actions)
         })
+        center.register(widget: ShelfWidget.make(store: store, center: center))
         lastCount = store.items.count
         store.onChange = { [weak self] in self?.syncActivity() }
         log.notice("Shelf started with \(store.items.count) items")
@@ -39,6 +40,7 @@ final class ShelfFeature: IslandFeature {
     func stop() {
         store?.onChange = nil
         center?.unregister(tab: IslandTabID.shelf)
+        center?.unregister(widget: ShelfWidget.id)
         center?.end(Self.activityID)
         store = nil
         actions = nil
