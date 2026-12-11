@@ -2,6 +2,7 @@
 # Builds one app bundle into build/.
 #   scripts/build.sh release   UltraMac.app      black icon, com.funmac.app
 #   scripts/build.sh dev       UltraMac-Dev.app  blue icon,  com.funmac.app.dev
+#   scripts/build.sh dev2      UltraMac-Dev-2.app blue icon, com.funmac.app.dev2
 # Each variant has its own bundle id, so macOS keeps their permissions separate.
 set -euo pipefail
 
@@ -16,8 +17,12 @@ case "$VARIANT" in
   dev)
     APP_NAME="UltraMac-Dev"; DISPLAY_NAME="Ultra Mac Dev"
     BUNDLE_ID="com.funmac.app.dev"; ICON_BUNDLE="FunMac-Dev.icon" ;;
+  dev2)
+    # A second dev copy, to run beside another build from a different branch.
+    APP_NAME="UltraMac-Dev-2"; DISPLAY_NAME="Ultra Mac Dev 2"
+    BUNDLE_ID="com.funmac.app.dev2"; ICON_BUNDLE="FunMac-Dev.icon" ;;
   *)
-    echo "Unknown variant '$VARIANT'. Use release or dev." >&2
+    echo "Unknown variant '$VARIANT'. Use release, dev or dev2." >&2
     exit 2 ;;
 esac
 
