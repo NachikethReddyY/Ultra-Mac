@@ -56,6 +56,16 @@ for bundle in .build/release/*.bundle; do
   mkdir -p "$APP_DIR/Contents/Resources"
   cp -R "$bundle" "$APP_DIR/Contents/Resources/"
 done
+# The MediaRemote adapter (Now Playing in the island): a perl script plus a
+# framework it loads. /usr/bin/perl runs it, so it is bundled, never linked.
+# Built by scripts/fetch-mediaremote-adapter.sh and kept in Resources/.
+ADAPTER_DIR="$ROOT_DIR/Resources/MediaRemoteAdapter"
+if [ ! -d "$ADAPTER_DIR/MediaRemoteAdapter.framework" ]; then
+  echo "MediaRemote adapter missing; building it" >&2
+  "$ROOT_DIR/scripts/fetch-mediaremote-adapter.sh"
+fi
+mkdir -p "$APP_DIR/Contents/Resources"
+cp -R "$ADAPTER_DIR" "$APP_DIR/Contents/Resources/MediaRemoteAdapter"
 cp Resources/Info.plist "$APP_DIR/Contents/Info.plist"
 PLIST="$APP_DIR/Contents/Info.plist"
 /usr/libexec/PlistBuddy \
@@ -85,5 +95,6 @@ cp "$ICON_OUT/Assets.car" "$ICON_OUT/$ICON_NAME.icns" "$APP_DIR/Contents/Resourc
 
 # Nested code is signed before the app that contains it.
 codesign --sign "$SIGN_IDENTITY" --force "$APP_DIR/Contents/Frameworks/llama.framework"
+codesign --sign "$SIGN_IDENTITY" --force "$APP_DIR/Contents/Resources/MediaRemoteAdapter/MediaRemoteAdapter.framework"
 codesign --sign "$SIGN_IDENTITY" --force "$APP_DIR"
 echo "Built $APP_DIR (signed: $SIGN_IDENTITY)"
