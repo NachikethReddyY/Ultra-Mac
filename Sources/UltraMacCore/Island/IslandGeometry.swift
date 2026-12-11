@@ -10,13 +10,16 @@ public struct IslandGeometry: Equatable, Sendable {
     public let hasNotch: Bool
 
     /// Room for the fully opened island, plus space for the spring to overshoot.
-    public static let panelSize = CGSize(width: 680, height: 300)
+    public static let panelSize = CGSize(width: 720, height: 300)
     /// The open island's size, below which the panel lets clicks through.
     public static let expandedSize = CGSize(width: 600, height: 230)
     /// How wide each side of a live activity grows next to the notch.
-    public static let wingWidth: CGFloat = 84
+    public static let wingWidth: CGFloat = 48
     /// Fallback width of the pill on a screen without a notch.
     static let pillWidth: CGFloat = 190
+    /// The separate pill of tab buttons under the open island.
+    public static let navigationHeight: CGFloat = 40
+    public static let navigationGap: CGFloat = 10
     /// Rounding the shape and hit area may disagree by.
     public static let hitSlop: CGFloat = 4
 
@@ -73,16 +76,32 @@ public struct IslandGeometry: Equatable, Sendable {
         )
     }
 
-    /// The island's size for a presentation.
-    public func islandSize(for presentation: IslandPresentation) -> CGSize {
+    /// Corner radii. `top` is the outward curve where the island meets the
+    /// screen edge; it sits outside the body, like the ears of the real notch.
+    public static func corners(for presentation: IslandPresentation) -> (top: CGFloat, bottom: CGFloat) {
+        switch presentation {
+        case .closed: (6, 10)
+        case .peek: (8, 13)
+        case .expanded: (22, 38)
+        }
+    }
+
+    /// The island's body, without the ears.
+    public func bodySize(for presentation: IslandPresentation) -> CGSize {
         switch presentation {
         case .closed:
             notchSize
         case .peek(let wide):
-            CGSize(width: notchSize.width + Self.wingWidth * 2 + (wide ? 60 : 0), height: notchSize.height)
+            CGSize(width: notchSize.width + Self.wingWidth * 2 + (wide ? 50 : 0), height: notchSize.height)
         case .expanded:
             CGSize(width: max(Self.expandedSize.width, notchSize.width + 120), height: Self.expandedSize.height)
         }
+    }
+
+    /// The island's size for a presentation: the body plus an ear on each side.
+    public func islandSize(for presentation: IslandPresentation) -> CGSize {
+        let body = bodySize(for: presentation)
+        return CGSize(width: body.width + Self.corners(for: presentation).top * 2, height: body.height)
     }
 
     /// The island's rect in global coordinates, top-centred on the notch.
@@ -94,6 +113,12 @@ public struct IslandGeometry: Equatable, Sendable {
     /// Whether `point` (global coordinates) is over the island, with slop for rounding.
     public func contains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
         var rect = islandRect(for: presentation).insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop)
+        if presentation == .expanded {
+            // The navigation pill hangs below the open island.
+            let reach = Self.navigationGap + Self.navigationHeight
+            rect.origin.y -= reach
+            rect.size.height += reach
+        }
         // The top edge extends past the screen so the pointer jammed against it counts.
         rect.size.height += 20
         return rect.contains(point)

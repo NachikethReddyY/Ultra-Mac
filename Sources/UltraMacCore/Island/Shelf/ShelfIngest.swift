@@ -14,6 +14,13 @@ enum ShelfIngest {
     @discardableResult
     static func accept(_ providers: [NSItemProvider], into store: ShelfStore) -> Bool {
         guard !providers.isEmpty else { return false }
+        // SwiftUI can hand over one provider for several files dragged from
+        // Finder, so files are read from the drag pasteboard, which has them all.
+        let dragged = draggedFileURLs()
+        if !dragged.isEmpty {
+            store.add(dragged.map { .file(path: $0.path) })
+            return true
+        }
         let files = store.files
         Task { @MainActor in
             var pieces: [ShelfPiece] = []
@@ -27,6 +34,16 @@ enum ShelfIngest {
             }
         }
         return true
+    }
+
+    /// Every file on the drag pasteboard, in drag order. Empty for drops of
+    /// text, links or promised files, which go through the providers.
+    private static func draggedFileURLs() -> [URL] {
+        let objects = NSPasteboard(name: .drag).readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        )
+        return (objects as? [URL] ?? []).filter(\.isFileURL)
     }
 
     /// Best representation first: a file on disk, then image data, a web link, text, then any file.

@@ -24,8 +24,6 @@ final class IslandPanel: NSPanel {
         isMovable = false
         becomesKeyOnlyIfNeeded = true
         ignoresMouseEvents = true
-        // Screen recordings and screenshots leave it out.
-        sharingType = .none
     }
 
     override var canBecomeKey: Bool { allowsKey }
@@ -154,7 +152,14 @@ final class IslandController {
         let panel = panel ?? makePanel()
         self.panel = panel
         panel.setFrame(geometry.panelFrame, display: true)
+        applySettings()
         if !isLocked { panel.orderFrontRegardless() }
+    }
+
+    /// Settings the panel itself reads. Called again whenever they change.
+    func applySettings() {
+        // Screenshots and screen recordings leave it out unless the user wants it shown.
+        panel?.sharingType = settings.value.hiddenFromCapture ? .none : .readOnly
     }
 
     private func makePanel() -> IslandPanel {

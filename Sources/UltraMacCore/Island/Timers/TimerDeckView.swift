@@ -213,6 +213,9 @@ struct MinuteDial: View {
     let tint: Color
     @State private var dragStart: Int?
     @State private var liveValue: Double?
+    @State private var scrollStart: Int?
+    @State private var scrollTranslation: CGFloat = 0
+    @State private var scrollSettle: Task<Void, Never>?
 
     var body: some View {
         GeometryReader { proxy in
@@ -239,6 +242,7 @@ struct MinuteDial: View {
                 )
             }
             .contentShape(Rectangle())
+            .background(ScrollCatcher { delta in scrolled(by: delta) })
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
@@ -276,6 +280,29 @@ struct MinuteDial: View {
     }
 
     private func size(_ proxy: GeometryProxy) -> CGSize { proxy.size }
+
+    /// A two-finger swipe moves the ruler like a drag; momentum carries it on,
+    /// and it settles on a whole minute once the fingers and momentum stop.
+    private func scrolled(by delta: CGFloat) {
+        let start = scrollStart ?? minutes
+        scrollStart = start
+        scrollTranslation += delta
+        let next = MinuteDialMath.value(start: start, translation: scrollTranslation)
+        liveValue = next
+        let snapped = MinuteDialMath.snap(next)
+        if snapped != minutes {
+            minutes = snapped
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        scrollSettle?.cancel()
+        scrollSettle = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(140))
+            guard !Task.isCancelled else { return }
+            scrollStart = nil
+            scrollTranslation = 0
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { liveValue = nil }
+        }
+    }
 
     private func draw(in context: inout GraphicsContext, size: CGSize, center: CGFloat, value: Double) {
         let spacing = MinuteDialMath.spacing
@@ -321,5 +348,59 @@ private struct Triangle: Shape {
         path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         path.closeSubpath()
         return path
+    }
+}
+
+/// Hands horizontal scrolls over its area to `onScroll`, as a drag distance in
+/// points: positive moves the ruler right. Trackpad swipes are used as they
+/// are; a mouse wheel turns one minute per notch. Vertical swipes pass on, so
+/// swiping up still closes the island.
+private struct ScrollCatcher: NSViewRepresentable {
+    let onScroll: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> CatcherView {
+        let view = CatcherView()
+        view.onScroll = onScroll
+        return view
+    }
+
+    func updateNSView(_ view: CatcherView, context: Context) {
+        view.onScroll = onScroll
+    }
+
+    final class CatcherView: NSView {
+        var onScroll: ((CGFloat) -> Void)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self, let window = self.window, event.window === window else { return event }
+                let point = self.convert(event.locationInWindow, from: nil)
+                guard self.bounds.contains(point) else { return event }
+                if event.hasPreciseScrollingDeltas {
+                    // Mostly sideways: ours. Mostly up or down: leave it to the island.
+                    guard abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) || event.momentumPhase != [] else { return event }
+                    guard event.scrollingDeltaX != 0 else { return nil }
+                    self.onScroll?(event.scrollingDeltaX)
+                } else {
+                    let step = event.scrollingDeltaY != 0 ? event.scrollingDeltaY : event.scrollingDeltaX
+                    guard step != 0 else { return nil }
+                    self.onScroll?(step > 0 ? -MinuteDialMath.spacing : MinuteDialMath.spacing)
+                }
+                return nil
+            }
+        }
+
+        override func removeFromSuperview() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            super.removeFromSuperview()
+        }
     }
 }

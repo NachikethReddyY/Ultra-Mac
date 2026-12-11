@@ -118,22 +118,27 @@ struct IslandGeometryTests {
 
     @Test func testIslandSizeForEachPresentation() {
         let geometry = measureFourteenInch()
-        #expect(geometry.islandSize(for: .closed) == CGSize(width: 188, height: 34))
-        #expect(geometry.islandSize(for: .peek(wide: false)) == CGSize(width: 356, height: 34))
-        #expect(geometry.islandSize(for: .peek(wide: true)) == CGSize(width: 416, height: 34))
-        #expect(geometry.islandSize(for: .expanded) == CGSize(width: 600, height: 230))
+        #expect(geometry.bodySize(for: .closed) == CGSize(width: 188, height: 34))
+        #expect(geometry.bodySize(for: .peek(wide: false)) == CGSize(width: 188 + IslandGeometry.wingWidth * 2, height: 34))
+        #expect(geometry.bodySize(for: .peek(wide: true)) == CGSize(width: 188 + IslandGeometry.wingWidth * 2 + 50, height: 34))
+        #expect(geometry.bodySize(for: .expanded) == CGSize(width: 600, height: 230))
+        // The ears sit outside the body, one on each side.
+        for presentation in [IslandPresentation.closed, .peek(wide: false), .expanded] {
+            let ears = IslandGeometry.corners(for: presentation).top * 2
+            #expect(geometry.islandSize(for: presentation).width == geometry.bodySize(for: presentation).width + ears)
+        }
     }
 
     @Test func testPeekWingsAddTheWingWidthOnEachSide() {
         let geometry = measureFourteenInch()
-        let narrow = geometry.islandSize(for: .peek(wide: false)).width
+        let narrow = geometry.bodySize(for: .peek(wide: false)).width
         #expect(narrow == geometry.notchSize.width + IslandGeometry.wingWidth * 2)
     }
 
     @Test func testExpandedWidthGrowsPastAVeryWideNotch() {
         let geometry = IslandGeometry(screenFrame: screen, notchSize: CGSize(width: 600, height: 34), hasNotch: true)
-        #expect(geometry.islandSize(for: .expanded).width == 720)
-        #expect(geometry.islandSize(for: .expanded).height == 230)
+        #expect(geometry.bodySize(for: .expanded).width == 720)
+        #expect(geometry.bodySize(for: .expanded).height == 230)
     }
 
     @Test func testPillGeometryUsesThePillWidthForPeek() {
@@ -144,8 +149,8 @@ struct IslandGeometryTests {
             rightAuxiliary: nil,
             menuBarHeight: 24
         )
-        #expect(geometry.islandSize(for: .closed).width == 190)
-        #expect(geometry.islandSize(for: .peek(wide: false)).width == 190 + IslandGeometry.wingWidth * 2)
+        #expect(geometry.bodySize(for: .closed).width == 190)
+        #expect(geometry.bodySize(for: .peek(wide: false)).width == 190 + IslandGeometry.wingWidth * 2)
     }
 
     // MARK: island rect
@@ -154,7 +159,7 @@ struct IslandGeometryTests {
         let rect = measureFourteenInch().islandRect(for: .closed)
         #expect(rect.midX == screen.midX)
         #expect(rect.maxY == screen.maxY)
-        #expect(rect.size == CGSize(width: 188, height: 34))
+        #expect(rect.size == CGSize(width: 188 + IslandGeometry.corners(for: .closed).top * 2, height: 34))
     }
 
     // MARK: contains
@@ -194,8 +199,9 @@ struct IslandGeometryTests {
     // MARK: drag zone
 
     @Test func testDragZoneIsTheExpandedWidthAndCentred() {
-        let zone = measureFourteenInch().dragZone()
-        #expect(zone.width == 600)
+        let geometry = measureFourteenInch()
+        let zone = geometry.dragZone()
+        #expect(zone.width == geometry.islandSize(for: .expanded).width)
         #expect(zone.midX == screen.midX)
     }
 }

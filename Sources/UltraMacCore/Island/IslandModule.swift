@@ -39,7 +39,10 @@ final class IslandModule: FunModule {
         let controller = IslandController(center: center, settings: settings)
         self.controller = controller
         controller.start()
-        settings.onChange = { [weak self] _, _ in self?.syncFeatures() }
+        settings.onChange = { [weak self] _, _ in
+            self?.controller?.applySettings()
+            self?.syncFeatures()
+        }
         syncFeatures()
     }
 
@@ -104,10 +107,11 @@ private struct IslandSettingsView: View {
 
         Section {
             Toggle("Dynamic Glass", isOn: $settings.value.dynamicGlass)
+            Toggle("Hide from screenshots and recordings", isOn: $settings.value.hiddenFromCapture)
         } header: {
             Text("Look")
         } footer: {
-            Text("Black at the camera, fading into glass. In Low Power Mode the island is solid black.")
+            Text("Dynamic Glass is black at the camera, fading into glass; in Low Power Mode the island is solid black. Turn off hiding to show the island in screenshots, screen recordings and screen sharing.")
         }
     }
 }

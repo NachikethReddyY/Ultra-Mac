@@ -16,29 +16,30 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let top = min(topRadius, rect.width / 4)
-        let bottom = min(bottomRadius, (rect.width - top * 2) / 2, rect.height - 0.5)
+        let top = min(topRadius, rect.width / 4, rect.height / 2)
+        let bottom = min(bottomRadius, (rect.width - top * 2) / 2, rect.height - top)
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        // Top-left: curve inwards from the screen edge.
-        path.addQuadCurve(
-            to: CGPoint(x: rect.minX + top, y: rect.minY + top),
-            control: CGPoint(x: rect.minX + top, y: rect.minY)
+        // Top-left ear: a quarter circle curving in from the screen edge.
+        path.addArc(
+            center: CGPoint(x: rect.minX, y: rect.minY + top), radius: top,
+            startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false
         )
         path.addLine(to: CGPoint(x: rect.minX + top, y: rect.maxY - bottom))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.minX + top + bottom, y: rect.maxY),
-            control: CGPoint(x: rect.minX + top, y: rect.maxY)
+        path.addArc(
+            center: CGPoint(x: rect.minX + top + bottom, y: rect.maxY - bottom), radius: bottom,
+            startAngle: .degrees(180), endAngle: .degrees(90), clockwise: true
         )
         path.addLine(to: CGPoint(x: rect.maxX - top - bottom, y: rect.maxY))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.maxX - top, y: rect.maxY - bottom),
-            control: CGPoint(x: rect.maxX - top, y: rect.maxY)
+        path.addArc(
+            center: CGPoint(x: rect.maxX - top - bottom, y: rect.maxY - bottom), radius: bottom,
+            startAngle: .degrees(90), endAngle: .degrees(0), clockwise: true
         )
         path.addLine(to: CGPoint(x: rect.maxX - top, y: rect.minY + top))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.maxX, y: rect.minY),
-            control: CGPoint(x: rect.maxX - top, y: rect.minY)
+        // Top-right ear.
+        path.addArc(
+            center: CGPoint(x: rect.maxX, y: rect.minY + top), radius: top,
+            startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false
         )
         path.closeSubpath()
         return path

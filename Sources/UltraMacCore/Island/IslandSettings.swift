@@ -15,6 +15,8 @@ public struct IslandSettings: Codable, Equatable, Sendable {
 
     /// Black at the camera, fading into glass. Off draws solid black.
     public var dynamicGlass = true
+    /// Leaves the island out of screenshots and screen recordings.
+    public var hiddenFromCapture = true
 
     // Features.
     public var showsNowPlaying = true
@@ -39,6 +41,7 @@ public struct IslandSettings: Codable, Equatable, Sendable {
         read(.openOnSwipe, &openOnSwipe)
         read(.openOnDrag, &openOnDrag)
         read(.dynamicGlass, &dynamicGlass)
+        read(.hiddenFromCapture, &hiddenFromCapture)
         read(.showsNowPlaying, &showsNowPlaying)
         read(.replacesSystemHUD, &replacesSystemHUD)
         read(.showsShelf, &showsShelf)

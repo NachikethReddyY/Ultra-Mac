@@ -22,6 +22,9 @@ struct NowPlayingActivityPolicy {
     }
 
     private var idleSince: Date?
+    /// A track that was paused before we started (macOS remembers the last
+    /// one) is not news; only show after something has played.
+    private var hasPlayed = false
 
     mutating func update(hasTrack: Bool, isPlaying: Bool, now: Date) -> Plan {
         guard hasTrack else {
@@ -29,9 +32,11 @@ struct NowPlayingActivityPolicy {
             return Plan(action: .end, wakeAt: nil)
         }
         if isPlaying {
+            hasPlayed = true
             idleSince = nil
             return Plan(action: .show(expiresAt: nil), wakeAt: nil)
         }
+        guard hasPlayed else { return Plan(action: .end, wakeAt: nil) }
         let since = idleSince ?? now
         idleSince = since
         let graceEnds = since.addingTimeInterval(idleGrace)

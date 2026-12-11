@@ -580,3 +580,12 @@ struct NowPlayingServiceTests {
         #expect(service.backendName == "none")
     }
 }
+
+struct NowPlayingLaunchTests {
+    @Test func testATrackAlreadyPausedAtLaunchIsNotShown() {
+        var policy = NowPlayingActivityPolicy()
+        let t0 = Date(timeIntervalSince1970: 1000)
+        #expect(policy.update(hasTrack: true, isPlaying: false, now: t0).action == .end)
+        #expect(policy.update(hasTrack: true, isPlaying: true, now: t0.addingTimeInterval(1)).action == .show(expiresAt: nil))
+    }
+}

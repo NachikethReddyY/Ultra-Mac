@@ -101,7 +101,6 @@ final class TimersFeature: IslandFeature {
                 Text(TimerFormat.clock(endsAt.timeIntervalSince(context.date)))
                     .monospacedDigit()
             },
-            wide: true,
             tabID: tabID
         )
     }

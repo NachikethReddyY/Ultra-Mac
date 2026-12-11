@@ -31,8 +31,8 @@ final class ShelfFeature: IslandFeature {
         center.register(IslandTab(id: IslandTabID.shelf, title: "Shelf", symbol: "tray.full.fill", order: 1) {
             ShelfView(actions: actions)
         })
+        lastCount = store.items.count
         store.onChange = { [weak self] in self?.syncActivity() }
-        syncActivity()
         log.notice("Shelf started with \(store.items.count) items")
     }
 
@@ -45,20 +45,23 @@ final class ShelfFeature: IslandFeature {
         center = nil
     }
 
-    /// A quiet notice beside the notch while there is anything on the shelf.
+    private var lastCount = 0
+
+    /// A short notice beside the notch when something lands on the shelf, so
+    /// the closed island stays as small as the notch the rest of the time.
     private func syncActivity() {
         guard let center, let store else { return }
         let count = store.items.count
+        defer { lastCount = count }
         guard count > 0 else {
             center.end(Self.activityID)
             return
         }
-        center.post(IslandActivity(
-            id: Self.activityID,
-            kind: .notice,
-            leading: Image(systemName: "tray.full.fill"),
-            trailing: Text("\(count)").monospacedDigit(),
-            tabID: IslandTabID.shelf
-        ))
+        guard count > lastCount else { return }
+        center.post(.transient(id: Self.activityID, kind: .notice, seconds: 3, tabID: IslandTabID.shelf) {
+            Image(systemName: "tray.full.fill")
+        } trailing: {
+            Text("\(count)").monospacedDigit()
+        })
     }
 }
