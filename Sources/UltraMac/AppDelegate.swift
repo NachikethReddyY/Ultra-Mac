@@ -83,6 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindowController = settingsWindow
         model.showWindow = { mainWindow.show($0) }
         model.showSettings = { settingsWindow.show($0) }
+        // The island's Apps page and Home open the features window.
+        IslandCenter.shared.showFeatures = { [weak model] in
+            NSApp.activate()
+            model?.showWindow(nil)
+        }
         MainMenu.install(target: self)
 
         let statusMenu = StatusMenu(model: model)

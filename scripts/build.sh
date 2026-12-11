@@ -2,6 +2,7 @@
 # Builds one app bundle into build/.
 #   scripts/build.sh release   UltraMac.app      black icon, com.funmac.app
 #   scripts/build.sh dev       UltraMac-Dev.app  blue icon,  com.funmac.app.dev
+#   scripts/build.sh dev2      UltraMac-Dev-2.app blue icon, com.funmac.app.dev2
 # Each variant has its own bundle id, so macOS keeps their permissions separate.
 set -euo pipefail
 
@@ -16,8 +17,12 @@ case "$VARIANT" in
   dev)
     APP_NAME="UltraMac-Dev"; DISPLAY_NAME="Ultra Mac Dev"
     BUNDLE_ID="com.funmac.app.dev"; ICON_BUNDLE="FunMac-Dev.icon" ;;
+  dev2)
+    # A second dev copy, to run beside another build from a different branch.
+    APP_NAME="UltraMac-Dev-2"; DISPLAY_NAME="Ultra Mac Dev 2"
+    BUNDLE_ID="com.funmac.app.dev2"; ICON_BUNDLE="FunMac-Dev.icon" ;;
   *)
-    echo "Unknown variant '$VARIANT'. Use release or dev." >&2
+    echo "Unknown variant '$VARIANT'. Use release, dev or dev2." >&2
     exit 2 ;;
 esac
 
@@ -56,6 +61,16 @@ for bundle in .build/release/*.bundle; do
   mkdir -p "$APP_DIR/Contents/Resources"
   cp -R "$bundle" "$APP_DIR/Contents/Resources/"
 done
+# The MediaRemote adapter (Now Playing in the island): a perl script plus a
+# framework it loads. /usr/bin/perl runs it, so it is bundled, never linked.
+# Built by scripts/fetch-mediaremote-adapter.sh and kept in Resources/.
+ADAPTER_DIR="$ROOT_DIR/Resources/MediaRemoteAdapter"
+if [ ! -d "$ADAPTER_DIR/MediaRemoteAdapter.framework" ]; then
+  echo "MediaRemote adapter missing; building it" >&2
+  "$ROOT_DIR/scripts/fetch-mediaremote-adapter.sh"
+fi
+mkdir -p "$APP_DIR/Contents/Resources"
+cp -R "$ADAPTER_DIR" "$APP_DIR/Contents/Resources/MediaRemoteAdapter"
 cp Resources/Info.plist "$APP_DIR/Contents/Info.plist"
 PLIST="$APP_DIR/Contents/Info.plist"
 /usr/libexec/PlistBuddy \
@@ -85,5 +100,6 @@ cp "$ICON_OUT/Assets.car" "$ICON_OUT/$ICON_NAME.icns" "$APP_DIR/Contents/Resourc
 
 # Nested code is signed before the app that contains it.
 codesign --sign "$SIGN_IDENTITY" --force "$APP_DIR/Contents/Frameworks/llama.framework"
+codesign --sign "$SIGN_IDENTITY" --force "$APP_DIR/Contents/Resources/MediaRemoteAdapter/MediaRemoteAdapter.framework"
 codesign --sign "$SIGN_IDENTITY" --force "$APP_DIR"
 echo "Built $APP_DIR (signed: $SIGN_IDENTITY)"

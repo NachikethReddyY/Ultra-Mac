@@ -213,8 +213,19 @@ public enum ModuleCatalog {
         factory: { _ in DictationModule() }
     )
 
+    public static let islandID = "island"
+
+    public static let island = ModuleCatalogEntry(
+        id: islandID,
+        name: "Dynamic Island",
+        symbol: "capsule.tophalf.filled",
+        summary: "Turns the notch into a live island: music, volume and brightness, a file shelf, calendar and timers.",
+        category: .fun,
+        factory: { _ in IslandModule() }
+    )
+
     /// Every available feature. IDs are unique.
-    public static var all: [ModuleCatalogEntry] { [dictation, poke, hyper, clipboard, emoji, writing, screenshot, optimiser, cleaner, wallpaper, lidFold] }
+    public static var all: [ModuleCatalogEntry] { [dictation, poke, hyper, clipboard, emoji, writing, screenshot, optimiser, cleaner, wallpaper, lidFold, island] }
 
     /// The catalog entry with `id`, if any.
     public static func entry(id: String) -> ModuleCatalogEntry? {

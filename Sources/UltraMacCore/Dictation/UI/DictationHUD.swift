@@ -45,11 +45,17 @@ final class DictationHUD {
     private func update() {
         let phase = controller.phase
         _ = controller.isConnectingMicrophone
-        let visible = phase != .idle && (phase != .recording || controller.isRevealed)
+        let wanted = phase != .idle && (phase != .recording || controller.isRevealed)
         let armed = controller.cancelArmed
-        let placement = controller.settings.value.indicator
-        guard visible else {
-            announced = nil
+        let chosen = controller.settings.value.indicator
+        let placement = chosen.recorderPlacement
+        // "In the notch": the island shows the recorder, so this one stays away.
+        let island = DictationIslandRouting.hudHidden(
+            phase: phase, placement: chosen, islandRunning: IslandCenter.shared.isRunning, cancelArmed: armed
+        )
+        guard wanted, !island else {
+            // The island cannot speak to VoiceOver, so the announcement stays here.
+            if wanted { announce(phase) } else { announced = nil }
             panel?.orderOut(nil)
             follow?.invalidate()
             follow = nil

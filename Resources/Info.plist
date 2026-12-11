@@ -19,7 +19,13 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Ultra Mac uses Apple's on-device speech recognition for dictation.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Ultra Mac pauses Music or Spotify while you dictate, and resumes them after.</string>
+    <string>Ultra Mac pauses Music or Spotify while you dictate, and resumes them after. The Dynamic Island also reads what they are playing and controls playback.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Ultra Mac reads your calendar to show today's events and a countdown to your next meeting in the Dynamic Island. It never changes your events.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Ultra Mac reads your calendar to show today's events and a countdown to your next meeting in the Dynamic Island. It never changes your events.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Ultra Mac notices when headphones or AirPods connect, so the Dynamic Island can say so.</string>
     <key>LSUIElement</key>
     <true/>
     <key>LSMinimumSystemVersion</key>

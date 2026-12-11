@@ -339,12 +339,16 @@ public final class ScreenshotModule: FunModule {
         }
         let naming = ScreenshotSettings.aiNamingEnabled() && LocalModelStatus.current == .available
         var pendingSave: (url: URL, format: ImageFormat)?
+        // Whether a file is being written (library copy, pending save or the
+        // save folder), for the island's "Saved"/"Copied" notice.
+        var wasSaved = false
 
         switch ScreenshotSettings.afterCapture() {
         case .copy:
             // Nothing in the save folder. The card hangs the library's copy.
             if let library, let libraryFile {
                 line.hangCapture(library.url(for: libraryFile), image: image, from: origin)
+                wasSaved = true
             }
             toast.show("Copied", style: .success, duration: .seconds(1.4))
         case .copyAndSave:
@@ -355,16 +359,19 @@ public final class ScreenshotModule: FunModule {
                 // The card hangs at once, from the image in memory. The file is written and named after.
                 line.hangCapture(pending, image: image, from: origin)
                 pendingSave = (pending, format)
+                wasSaved = true
             } else {
                 do {
                     let saved = try ScreenshotOutput.saveImage(image, kind: kind, appName: appName)
                     line.hang(saved, from: origin)
+                    wasSaved = true
                 } catch {
                     ScreenshotLog.log.error("save failed: \(error.localizedDescription, privacy: .public)")
                     toast.show("Copied, but couldn’t save: \(error.localizedDescription)", style: .failure, duration: .seconds(4))
                 }
             }
         }
+        ScreenshotIsland.announce(image, saved: wasSaved)
         if let history {
             try? ScreenshotOutput.addToHistory(png: png, image: image, store: history)
         }
