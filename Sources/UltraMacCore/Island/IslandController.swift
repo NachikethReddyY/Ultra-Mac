@@ -251,8 +251,8 @@ final class IslandController {
             }
             return
         }
-        // The companion circle is for clicking and swiping, so resting on it does not open.
-        if inside, settings.value.openOnHover, !model.geometry.companionContains(point, presentation: model.presentation) {
+        // The side circles are for clicking and swiping, so resting on them does not open.
+        if inside, settings.value.openOnHover, !model.geometry.sideContains(point, presentation: model.presentation) {
             guard hoverTimer == nil else { return }
             hoverTimer = Timer.scheduledTimer(withTimeInterval: settings.value.hoverDelay, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -260,7 +260,7 @@ final class IslandController {
                     self.hoverTimer = nil
                     let pointer = NSEvent.mouseLocation
                     guard self.geometryContainsPointer(),
-                          !model.geometry.companionContains(pointer, presentation: model.presentation) else { return }
+                          !model.geometry.sideContains(pointer, presentation: model.presentation) else { return }
                     // Over a live activity: its page. Otherwise the last page used.
                     self.open(tab: self.center.current?.tabID)
                 }

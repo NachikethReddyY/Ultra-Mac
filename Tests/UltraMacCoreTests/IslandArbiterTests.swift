@@ -229,6 +229,36 @@ struct IslandCompanionTests {
         center.post(makeActivity("shot", .notice))
         #expect(center.companion == nil)
     }
+
+    @Test func testTheSideStackHoldsTheRunnerUpNormally() {
+        let center = IslandCenter()
+        center.post(makeActivity("music", .media))
+        center.post(makeActivity("timer", .timer))
+        #expect(center.sideStack.map(\.id) == ["timer"])
+        #expect(center.hudStack.isEmpty)
+    }
+
+    @Test func testAHUDStacksTheDisplacedActivitiesOnTheSide() {
+        let center = IslandCenter()
+        center.post(makeActivity("music", .media))
+        center.post(makeActivity("timer", .timer))
+        center.post(makeActivity("volume", .hud))
+        #expect(center.current?.id == "volume")
+        // Both displaced activities stay visible, most important first,
+        // instead of vanishing while the HUD is up.
+        #expect(center.hudStack.map(\.id) == ["music", "timer"])
+        #expect(center.sideStack.map(\.id) == ["music", "timer"])
+    }
+
+    @Test func testTheHUDStackSkipsNoticesAndCapsAtTwo() {
+        let center = IslandCenter()
+        center.post(makeActivity("volume", .hud))
+        center.post(makeActivity("music", .media))
+        center.post(makeActivity("timer", .timer))
+        center.post(makeActivity("work", .progress))
+        center.post(makeActivity("shot", .notice))
+        #expect(center.sideStack.map(\.id) == ["music", "timer"])
+    }
 }
 
 @MainActor

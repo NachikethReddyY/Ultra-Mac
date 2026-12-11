@@ -196,6 +196,29 @@ struct IslandGeometryTests {
         #expect(geometry.contains(point, presentation: .expanded))
     }
 
+    @Test func testSideStackHeightCountsCirclesAndGaps() {
+        let notch = CGSize(width: 188, height: 34)
+        let diameter = IslandGeometry.sideDiameter(notch: notch)
+        #expect(IslandGeometry.sideStackHeight(count: 0, notch: notch) == 0)
+        #expect(IslandGeometry.sideStackHeight(count: 1, notch: notch) == diameter)
+        #expect(IslandGeometry.sideStackHeight(count: 2, notch: notch) == diameter * 2 + IslandGeometry.sideGap)
+    }
+
+    @Test func testContainsReachesTheSideStackLeftOfTheIsland() {
+        let geometry = measureFourteenInch()
+        let presentation = IslandPresentation.peek(wide: false, side: 2, tall: true)
+        let rect = geometry.islandRect(for: presentation)
+        let diameter = IslandGeometry.sideDiameter(notch: geometry.notchSize)
+        // Centre of the lower circle: left of the island, near its bottom.
+        let lower = CGPoint(x: rect.minX - IslandGeometry.sideGap - diameter / 2, y: rect.minY + diameter / 2)
+        #expect(geometry.contains(lower, presentation: presentation))
+        #expect(geometry.sideContains(lower, presentation: presentation))
+        // Without side circles the same point is outside both.
+        let bare = IslandPresentation.peek(wide: false, side: 0, tall: true)
+        #expect(!geometry.contains(lower, presentation: bare))
+        #expect(!geometry.sideContains(lower, presentation: bare))
+    }
+
     // MARK: drag zone
 
     @Test func testDragZoneIsTheExpandedWidthAndCentred() {

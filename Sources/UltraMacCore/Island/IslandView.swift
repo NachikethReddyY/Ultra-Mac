@@ -29,20 +29,27 @@ struct IslandRootView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// A second live activity as its own small black circle just left of the
-    /// island, like the iPhone's split island. Clicking it opens that
-    /// activity's page; holding it and swiping towards the island makes it the
-    /// main activity.
+    /// Other live activities as small black circles just left of the island,
+    /// like the iPhone's split island. Normally one (the runner-up); while a
+    /// HUD is up, the activities it displaced stack here instead of vanishing.
+    /// Clicking a circle opens that activity's page; holding it and swiping
+    /// towards the island makes it the main activity.
     @ViewBuilder
     private func companion(_ presentation: IslandPresentation) -> some View {
-        if case .peek(_, true, _) = presentation, let activity = model.center.companion {
-            CompanionBubble(activity: activity, diameter: IslandGeometry.companionDiameter(notch: model.geometry.notchSize)) {
-                model.center.open(tab: activity.tabID)
-            } promote: {
-                withAnimation(IslandModel.openSpring) { model.center.promote(activity.id) }
+        if case .peek(_, let side, _) = presentation, side > 0 {
+            let diameter = IslandGeometry.sideDiameter(notch: model.geometry.notchSize)
+            VStack(spacing: IslandGeometry.sideGap) {
+                ForEach(model.center.sideStack) { activity in
+                    CompanionBubble(activity: activity, diameter: diameter) {
+                        model.center.open(tab: activity.tabID)
+                    } promote: {
+                        withAnimation(IslandModel.openSpring) { model.center.promote(activity.id) }
+                    }
+                    .id(activity.id)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                }
             }
-            .offset(x: -(IslandGeometry.companionDiameter(notch: model.geometry.notchSize) + IslandGeometry.companionGap))
-            .id(activity.id)
+            .offset(x: -(diameter + IslandGeometry.sideGap))
             .transition(.scale(scale: 0.2, anchor: .trailing).combined(with: .opacity))
         }
     }

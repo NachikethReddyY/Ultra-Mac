@@ -17,14 +17,21 @@ public struct IslandGeometry: Equatable, Sendable {
     public static let wingWidth: CGFloat = 48
     /// Fallback width of the pill on a screen without a notch.
     static let pillWidth: CGFloat = 190
-    /// The circle for a second live activity, left of the island while closed.
-    public static let companionGap: CGFloat = 4
+    /// Gap between the island and the circles stacked on its side, and
+    /// between those circles.
+    public static let sideGap: CGFloat = 4
     /// The row under the notch a tall peek adds, for a level bar or a line of text.
     public static let detailHeight: CGFloat = 30
 
     /// A little smaller than the notch is tall, so it has room around it.
-    public static func companionDiameter(notch: CGSize) -> CGFloat {
+    public static func sideDiameter(notch: CGSize) -> CGFloat {
         max(18, notch.height - 6)
+    }
+
+    /// How tall a stack of `count` side circles is.
+    public static func sideStackHeight(count: Int, notch: CGSize) -> CGFloat {
+        guard count > 0 else { return 0 }
+        return CGFloat(count) * sideDiameter(notch: notch) + CGFloat(count - 1) * sideGap
     }
 
     /// The separate pill of tab buttons under the open island.
@@ -126,9 +133,9 @@ public struct IslandGeometry: Equatable, Sendable {
     /// Whether `point` (global coordinates) is over the island, with slop for rounding.
     public func contains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
         var rect = islandRect(for: presentation).insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop)
-        if case .peek(_, true, _) = presentation {
-            // The companion circle sits left of the island.
-            let reach = Self.companionGap + Self.companionDiameter(notch: notchSize)
+        if case .peek(_, let side, _) = presentation, side > 0 {
+            // The side circles sit left of the island.
+            let reach = Self.sideGap + Self.sideDiameter(notch: notchSize)
             rect.origin.x -= reach
             rect.size.width += reach
         }
@@ -143,16 +150,17 @@ public struct IslandGeometry: Equatable, Sendable {
         return rect.contains(point)
     }
 
-    /// Whether `point` is over the companion circle left of a peeking island.
-    public func companionContains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
-        guard case .peek(_, true, _) = presentation else { return false }
+    /// Whether `point` is over the circles stacked left of a peeking island.
+    public func sideContains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
+        guard case .peek(_, let side, _) = presentation, side > 0 else { return false }
         let island = islandRect(for: presentation)
-        let diameter = Self.companionDiameter(notch: notchSize)
+        let diameter = Self.sideDiameter(notch: notchSize)
+        let stackHeight = Self.sideStackHeight(count: side, notch: notchSize)
         let rect = CGRect(
-            x: island.minX - Self.companionGap - diameter,
-            y: screenFrame.maxY - notchSize.height,
-            width: diameter + Self.companionGap,
-            height: notchSize.height + 20
+            x: island.minX - Self.sideGap - diameter,
+            y: screenFrame.maxY - stackHeight - 6,
+            width: diameter + Self.sideGap,
+            height: stackHeight + 26
         )
         return rect.contains(point)
     }
@@ -169,9 +177,10 @@ public enum IslandPresentation: Equatable, Sendable {
     /// Just the notch.
     case closed
     /// A live activity on either side of the notch. `wide` gives text more
-    /// room; `companion` adds a circle for a second activity on the left;
-    /// `tall` adds a row under the notch for the activity's detail.
-    case peek(wide: Bool, companion: Bool = false, tall: Bool = false)
+    /// room; `side` is how many circles stack on the left for the activities
+    /// beside the main one; `tall` adds a row under the notch for the
+    /// activity's detail.
+    case peek(wide: Bool, side: Int = 0, tall: Bool = false)
     /// Opened with tabs.
     case expanded
 }

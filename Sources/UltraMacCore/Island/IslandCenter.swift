@@ -326,6 +326,25 @@ public final class IslandCenter {
         IslandArbiter.companion(from: activities.values, now: clock(), order: order, promoted: promotedID)
     }
 
+    /// Activities pushed aside while a HUD is up: the ones that would fill
+    /// the wings and the companion circle, most important first. They stack
+    /// as circles on the side instead of disappearing for the HUD's moment.
+    public var hudStack: [IslandActivity] {
+        guard current?.kind == .hud else { return [] }
+        return Array(
+            IslandArbiter.rank(activities.values, now: clock(), order: order, promoted: promotedID)
+                .filter { $0.kind != .hud && $0.kind != .notice }
+                .prefix(2)
+        )
+    }
+
+    /// Circles stacked left of a peeking island: the runner-up normally, or
+    /// both displaced activities while a HUD is showing.
+    public var sideStack: [IslandActivity] {
+        if current?.kind == .hud { return hudStack }
+        return companion.map { [$0] } ?? []
+    }
+
     /// The user's order for the orderable kinds; the island module keeps it
     /// in step with settings.
     public var order: [IslandActivityKind] = IslandActivityKind.orderable
