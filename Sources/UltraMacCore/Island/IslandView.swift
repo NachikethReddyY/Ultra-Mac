@@ -12,7 +12,7 @@ struct IslandRootView: View {
         VStack(spacing: IslandGeometry.navigationGap) {
             island(presentation)
                 .frame(width: size.width, height: size.height)
-                .overlay(alignment: .leading) { companion(presentation) }
+                .overlay(alignment: .topLeading) { companion(presentation) }
             if presentation == .expanded, !model.visibleTabs.isEmpty {
                 IslandNavigation(model: model)
                     .frame(height: IslandGeometry.navigationHeight)
@@ -29,17 +29,21 @@ struct IslandRootView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// Other live activities as small black circles just left of the island,
-    /// like the iPhone's split island. Normally one (the runner-up); while a
-    /// HUD is up, the activities it displaced stack here instead of vanishing.
+    /// Other live activities as small black circles in a row just left of
+    /// the island, overlapping like stacked avatars, most important nearest
+    /// the island and on top. Normally one (the runner-up); while a HUD is
+    /// up, the activities it displaced sit here instead of vanishing.
     /// Clicking a circle opens that activity's page; holding it and swiping
     /// towards the island makes it the main activity.
     @ViewBuilder
     private func companion(_ presentation: IslandPresentation) -> some View {
         if case .peek(_, let side, _) = presentation, side > 0 {
-            let diameter = IslandGeometry.sideDiameter(notch: model.geometry.notchSize)
-            VStack(spacing: IslandGeometry.sideGap) {
-                ForEach(model.center.sideStack) { activity in
+            let notch = model.geometry.notchSize
+            let diameter = IslandGeometry.sideDiameter(notch: notch)
+            let width = IslandGeometry.sideStackWidth(count: side, notch: notch)
+            HStack(spacing: -IslandGeometry.sideOverlap) {
+                // Most important last: nearest the island, and drawn on top.
+                ForEach(Array(model.center.sideStack.reversed())) { activity in
                     CompanionBubble(activity: activity, diameter: diameter) {
                         model.center.open(tab: activity.tabID)
                     } promote: {
@@ -49,7 +53,9 @@ struct IslandRootView: View {
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
                 }
             }
-            .offset(x: -(diameter + IslandGeometry.sideGap))
+            // Centred on the notch row, even when the island grows tall.
+            .padding(.top, max(0, (notch.height - diameter) / 2))
+            .offset(x: -(width + IslandGeometry.sideGap))
             .transition(.scale(scale: 0.2, anchor: .trailing).combined(with: .opacity))
         }
     }

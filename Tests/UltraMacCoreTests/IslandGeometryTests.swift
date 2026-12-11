@@ -196,27 +196,35 @@ struct IslandGeometryTests {
         #expect(geometry.contains(point, presentation: .expanded))
     }
 
-    @Test func testSideStackHeightCountsCirclesAndGaps() {
+    @Test func testSideStackWidthCountsCirclesAndOverlap() {
         let notch = CGSize(width: 188, height: 34)
         let diameter = IslandGeometry.sideDiameter(notch: notch)
-        #expect(IslandGeometry.sideStackHeight(count: 0, notch: notch) == 0)
-        #expect(IslandGeometry.sideStackHeight(count: 1, notch: notch) == diameter)
-        #expect(IslandGeometry.sideStackHeight(count: 2, notch: notch) == diameter * 2 + IslandGeometry.sideGap)
+        let step = diameter - IslandGeometry.sideOverlap
+        #expect(IslandGeometry.sideStackWidth(count: 0, notch: notch) == 0)
+        #expect(IslandGeometry.sideStackWidth(count: 1, notch: notch) == diameter)
+        #expect(IslandGeometry.sideStackWidth(count: 2, notch: notch) == diameter + step)
     }
 
-    @Test func testContainsReachesTheSideStackLeftOfTheIsland() {
+    @Test func testContainsReachesTheSideRowLeftOfTheIsland() {
         let geometry = measureFourteenInch()
         let presentation = IslandPresentation.peek(wide: false, side: 2, tall: true)
         let rect = geometry.islandRect(for: presentation)
         let diameter = IslandGeometry.sideDiameter(notch: geometry.notchSize)
-        // Centre of the lower circle: left of the island, near its bottom.
-        let lower = CGPoint(x: rect.minX - IslandGeometry.sideGap - diameter / 2, y: rect.minY + diameter / 2)
-        #expect(geometry.contains(lower, presentation: presentation))
-        #expect(geometry.sideContains(lower, presentation: presentation))
+        let width = IslandGeometry.sideStackWidth(count: 2, notch: geometry.notchSize)
+        // Centre of the leftmost circle: left of the island, on the notch row.
+        let leftmost = CGPoint(
+            x: rect.minX - IslandGeometry.sideGap - width + diameter / 2,
+            y: rect.maxY - geometry.notchSize.height / 2
+        )
+        #expect(geometry.contains(leftmost, presentation: presentation))
+        #expect(geometry.sideContains(leftmost, presentation: presentation))
+        // Below the row (beside the detail bar) is no longer over the circles.
+        let below = CGPoint(x: leftmost.x, y: rect.minY + diameter / 2)
+        #expect(!geometry.sideContains(below, presentation: presentation))
         // Without side circles the same point is outside both.
         let bare = IslandPresentation.peek(wide: false, side: 0, tall: true)
-        #expect(!geometry.contains(lower, presentation: bare))
-        #expect(!geometry.sideContains(lower, presentation: bare))
+        #expect(!geometry.contains(leftmost, presentation: bare))
+        #expect(!geometry.sideContains(leftmost, presentation: bare))
     }
 
     // MARK: drag zone

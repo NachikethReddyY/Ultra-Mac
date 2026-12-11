@@ -17,9 +17,10 @@ public struct IslandGeometry: Equatable, Sendable {
     public static let wingWidth: CGFloat = 48
     /// Fallback width of the pill on a screen without a notch.
     static let pillWidth: CGFloat = 190
-    /// Gap between the island and the circles stacked on its side, and
-    /// between those circles.
+    /// Gap between the island and the circles on its side.
     public static let sideGap: CGFloat = 4
+    /// How much neighbouring side circles overlap, like stacked avatars.
+    public static let sideOverlap: CGFloat = 8
     /// The row under the notch a tall peek adds, for a level bar or a line of text.
     public static let detailHeight: CGFloat = 30
 
@@ -28,10 +29,11 @@ public struct IslandGeometry: Equatable, Sendable {
         max(18, notch.height - 6)
     }
 
-    /// How tall a stack of `count` side circles is.
-    public static func sideStackHeight(count: Int, notch: CGSize) -> CGFloat {
+    /// How wide a row of `count` overlapping side circles is.
+    public static func sideStackWidth(count: Int, notch: CGSize) -> CGFloat {
         guard count > 0 else { return 0 }
-        return CGFloat(count) * sideDiameter(notch: notch) + CGFloat(count - 1) * sideGap
+        let diameter = sideDiameter(notch: notch)
+        return diameter + CGFloat(count - 1) * max(1, diameter - sideOverlap)
     }
 
     /// The separate pill of tab buttons under the open island.
@@ -135,7 +137,7 @@ public struct IslandGeometry: Equatable, Sendable {
         var rect = islandRect(for: presentation).insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop)
         if case .peek(_, let side, _) = presentation, side > 0 {
             // The side circles sit left of the island.
-            let reach = Self.sideGap + Self.sideDiameter(notch: notchSize)
+            let reach = Self.sideGap + Self.sideStackWidth(count: side, notch: notchSize)
             rect.origin.x -= reach
             rect.size.width += reach
         }
@@ -150,17 +152,16 @@ public struct IslandGeometry: Equatable, Sendable {
         return rect.contains(point)
     }
 
-    /// Whether `point` is over the circles stacked left of a peeking island.
+    /// Whether `point` is over the circles in a row left of a peeking island.
     public func sideContains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
         guard case .peek(_, let side, _) = presentation, side > 0 else { return false }
         let island = islandRect(for: presentation)
         let diameter = Self.sideDiameter(notch: notchSize)
-        let stackHeight = Self.sideStackHeight(count: side, notch: notchSize)
         let rect = CGRect(
-            x: island.minX - Self.sideGap - diameter,
-            y: screenFrame.maxY - stackHeight - 6,
-            width: diameter + Self.sideGap,
-            height: stackHeight + 26
+            x: island.minX - Self.sideGap - Self.sideStackWidth(count: side, notch: notchSize),
+            y: screenFrame.maxY - diameter - 6,
+            width: Self.sideStackWidth(count: side, notch: notchSize) + Self.sideGap,
+            height: diameter + 26
         )
         return rect.contains(point)
     }
