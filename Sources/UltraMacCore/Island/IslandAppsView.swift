@@ -201,7 +201,7 @@ struct IslandCustomiseView: View {
 
     private var priorityCard: some View {
         let order = settings.value.activityOrder
-        return CustomiseCard(title: "Beside the notch", symbol: "arrow.up.arrow.down", width: 186) {
+        return CustomiseCard(title: "Beside the notch", symbol: "arrow.up.arrow.down", width: 212) {
             ForEach(Array(order.enumerated()), id: \.element) { index, kind in
                 HStack(spacing: 6) {
                     Text("\(index + 1)")
