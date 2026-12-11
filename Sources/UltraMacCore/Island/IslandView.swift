@@ -15,7 +15,11 @@ struct IslandRootView: View {
             if presentation == .expanded, !model.visibleTabs.isEmpty {
                 IslandNavigation(model: model)
                     .frame(height: IslandGeometry.navigationHeight)
-                    .transition(.offset(y: -24).combined(with: .opacity).combined(with: .scale(scale: 0.9, anchor: .top)))
+                    .transition(.asymmetric(
+                        insertion: .offset(y: -30).combined(with: .opacity).combined(with: .scale(scale: 0.6, anchor: .top))
+                            .animation(.spring(response: 0.4, dampingFraction: 0.78).delay(0.1)),
+                        removal: .offset(y: -20).combined(with: .opacity).animation(.easeIn(duration: 0.12))
+                    ))
             }
             Spacer(minLength: 0)
         }
@@ -36,7 +40,11 @@ struct IslandRootView: View {
             IslandBackground(shape: shape, glass: presentation == .expanded && model.usesGlass, notchHeight: model.geometry.notchSize.height)
             content(presentation)
                 .padding(.horizontal, shape.topRadius)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                .transition(.asymmetric(
+                    insertion: .opacity.combined(with: .scale(scale: 0.9, anchor: .top))
+                        .animation(.easeOut(duration: 0.22).delay(0.12)),
+                    removal: .opacity.animation(.easeIn(duration: 0.08))
+                ))
         }
         .clipShape(shape)
         .shadow(color: .black.opacity(presentation == .expanded ? 0.35 : 0), radius: 18, y: 8)
@@ -63,8 +71,12 @@ struct IslandRootView: View {
 }
 
 /// Dynamic Glass, after Siri's panel: solid black where the island meets the
-/// camera, easing into light, frosted glass at the bottom. Solid black when
-/// glass is off or the Mac is saving power.
+/// camera, easing into light frosted glass at the bottom.
+///
+/// The layers never change, only their opacity, and each is filled with the
+/// same animating shape, so the island grows out of the notch in one piece
+/// instead of a full-size panel fading in. Liquid Glass is not used here: it
+/// draws at its final size straight away and ignores the morph.
 private struct IslandBackground: View {
     let shape: NotchShape
     let glass: Bool
@@ -74,31 +86,20 @@ private struct IslandBackground: View {
         GeometryReader { proxy in
             let solid = min(1, (notchHeight + 4) / max(proxy.size.height, 1))
             ZStack {
-                if glass, #available(macOS 26.0, *) {
-                    Color.clear.glassEffect(.regular.tint(.white.opacity(0.06)), in: shape)
-                    shape.fill(LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: solid),
-                            .init(color: .black.opacity(0.88), location: min(1, solid + 0.18)),
-                            .init(color: .black.opacity(0.62), location: min(1, solid + 0.45)),
-                            .init(color: .black.opacity(0.32), location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    ))
-                } else if glass {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: solid),
-                            .init(color: .black.opacity(0.7), location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    ))
-                } else {
-                    shape.fill(.black)
-                }
+                shape.fill(.regularMaterial)
+                    .environment(\.colorScheme, .light)
+                    .opacity(glass ? 1 : 0)
+                shape.fill(LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: solid),
+                        .init(color: .black.opacity(0.86), location: min(1, solid + 0.2)),
+                        .init(color: .black.opacity(0.6), location: min(1, solid + 0.5)),
+                        .init(color: .black.opacity(0.38), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                ))
+                shape.fill(.black).opacity(glass ? 0 : 1)
             }
         }
     }
@@ -134,7 +135,6 @@ private struct ExpandedView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: model.geometry.notchSize.height)
             Group {
                 if let tab = model.activeTab {
                     tab.content()
@@ -150,11 +150,11 @@ private struct ExpandedView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 4)
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .foregroundStyle(.white)
+        .environment(\.islandNotchSize, model.geometry.notchSize)
     }
 }
 

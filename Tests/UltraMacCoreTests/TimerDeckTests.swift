@@ -38,4 +38,25 @@ struct TimerDeckTests {
         #expect(item.label == nil)
         #expect(item.title == "5 min")
     }
+
+    @Test func testAddingTimeToARunningTimerMovesItsEnd() {
+        var engine = TimerEngine()
+        let start = Date(timeIntervalSince1970: 0)
+        let id = engine.startCountdown(seconds: 10 * 60, now: start)
+        let later = start.addingTimeInterval(4 * 60)
+        engine.setRemaining(id, seconds: 15 * 60, now: later)
+        let timer = engine.timers[0]
+        #expect(timer.remaining(at: later) == 15 * 60)
+        #expect(timer.length == 19 * 60)
+    }
+
+    @Test func testChangingAPausedTimerKeepsItPaused() {
+        var engine = TimerEngine()
+        let start = Date(timeIntervalSince1970: 0)
+        let id = engine.startCountdown(seconds: 10 * 60, now: start)
+        engine.pause(id, now: start.addingTimeInterval(60))
+        engine.setRemaining(id, seconds: 3 * 60, now: start.addingTimeInterval(120))
+        #expect(engine.timers[0].isRunning == false)
+        #expect(engine.timers[0].remaining(at: start.addingTimeInterval(500)) == 3 * 60)
+    }
 }

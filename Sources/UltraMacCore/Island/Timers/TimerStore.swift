@@ -72,6 +72,10 @@ final class TimerStore {
     func pause(_ id: UUID) { engine.pause(id, now: clock()); changed() }
     func resume(_ id: UUID) { engine.resume(id, now: clock()); changed() }
     func cancel(_ id: UUID) { engine.cancel(id); changed() }
+    func setRemaining(_ id: UUID, minutes: Int) {
+        engine.setRemaining(id, seconds: TimeInterval(minutes * 60), now: clock())
+        changed()
+    }
 
     /// Finishes anything that is due.
     func tick() {

@@ -9,7 +9,7 @@ enum TimerMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var title: String { self == .focus ? "Focus" : "Break" }
-    var tint: Color { self == .focus ? Color(red: 1.0, green: 0.62, blue: 0.18) : Color(red: 0.35, green: 0.85, blue: 0.62) }
+    var tint: Color { self == .focus ? IslandStyle.orange : IslandStyle.green }
     var defaultMinutes: Int { self == .focus ? 25 : 5 }
     var defaultsKey: String { "funmac.island.timers.\(rawValue)Minutes" }
 }
@@ -56,8 +56,12 @@ enum MinuteDialMath {
     }
 }
 
-/// The open island's timer page: Focus or Break, a minute dial, and a large
-/// countdown. The running-timers list sits behind the stopwatch button.
+/// The open island's timer page. Focus or Break sits left of the camera and
+/// the sound and list buttons right of it; below are the minute dial, the main
+/// button and a large countdown.
+///
+/// Before a timer starts the dial picks its length. While one runs the dial
+/// shows the minutes left, sliding as they pass; drag it to add or take away time.
 struct TimerDeckView: View {
     let store: TimerStore
     @State private var mode: TimerMode = .focus
@@ -71,122 +75,95 @@ struct TimerDeckView: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            if showsList {
-                listHeader
-                RunningTimers(store: store)
-            } else {
-                modePicker
-                MinuteDial(minutes: $minutes, tint: mode.tint)
-                    .frame(height: 74)
-                    .onChange(of: minutes) { _, new in TimerPreferences.setMinutes(new, for: mode) }
+        IslandPage {
+            IslandChips(TimerMode.allCases, selection: modeBinding, title: \.title, tint: \.tint)
+        } trailing: {
+            HStack(spacing: 8) {
+                IslandCircleButton(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: muted ? "Unmute" : "Mute", size: 28) {
+                    muted.toggle()
+                    TimerPreferences.isMuted = muted
+                }
+                IslandCircleButton(
+                    showsList ? "dial.medium.fill" : "list.bullet",
+                    label: showsList ? "Show dial" : "Show all timers",
+                    size: 28,
+                    badge: store.timers.count > 1 ? store.timers.count : nil
+                ) {
+                    showsList.toggle()
+                }
             }
-            controls
+        } content: {
+            VStack(spacing: 10) {
+                if showsList {
+                    listView
+                } else {
+                    dial
+                }
+                controls
+            }
         }
         .animation(.snappy(duration: 0.25), value: showsList)
     }
 
-    // MARK: Pieces
-
-    private var modePicker: some View {
-        HStack(spacing: 8) {
-            ForEach(TimerMode.allCases) { item in
-                let selected = item == mode
-                Button {
-                    withAnimation(.snappy(duration: 0.3)) {
-                        mode = item
-                        minutes = TimerPreferences.minutes(for: item)
-                    }
-                } label: {
-                    Text(item.title)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(selected ? item.tint : .white.opacity(0.75))
-                        .padding(.horizontal, 14)
-                        .frame(height: 26)
-                        .background(Capsule().fill(selected ? item.tint.opacity(0.28) : .white.opacity(0.12)))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+    private var modeBinding: Binding<TimerMode> {
+        Binding {
+            mode
+        } set: { next in
+            mode = next
+            minutes = TimerPreferences.minutes(for: next)
         }
     }
 
-    private var listHeader: some View {
-        HStack {
-            Text("Running").font(.system(size: 13, weight: .bold, design: .rounded))
-            Spacer()
-            Button("Pomodoro 25 · 5") { store.startPomodoro() }
-                .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(TimerMode.rest.tint)
+    // MARK: Pieces
+
+    /// The length to start with, or the minutes left of the running timer.
+    @ViewBuilder
+    private var dial: some View {
+        if let primary {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let left = max(1, Int((primary.remaining(at: context.date) / 60).rounded(.up)))
+                MinuteDial(
+                    minutes: Binding(get: { left }, set: { store.setRemaining(primary.id, minutes: $0) }),
+                    tint: mode.tint
+                )
+            }
+            .help("Drag to add or take away time")
+        } else {
+            MinuteDial(minutes: $minutes, tint: mode.tint)
+                .onChange(of: minutes) { _, new in TimerPreferences.setMinutes(new, for: mode) }
         }
-        .frame(height: 26)
+    }
+
+    private var listView: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text("All timers").font(IslandStyle.title)
+                Spacer()
+                Button("Start Pomodoro 25 · 5") { store.startPomodoro() }
+                    .buttonStyle(.plain)
+                    .font(IslandStyle.caption)
+                    .foregroundStyle(IslandStyle.green)
+            }
+            RunningTimers(store: store)
+        }
     }
 
     private var controls: some View {
         HStack(spacing: 10) {
-            primaryButton
             if let primary {
-                circleButton("stop.fill", label: "Stop timer") { store.cancel(primary.id) }
-            }
-            circleButton(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: muted ? "Unmute" : "Mute") {
-                muted.toggle()
-                TimerPreferences.isMuted = muted
-            }
-            circleButton(showsList ? "dial.medium.fill" : "stopwatch.fill", label: showsList ? "Show dial" : "Show timers", badge: store.timers.count > 1 ? store.timers.count : nil) {
-                showsList.toggle()
+                IslandCapsuleButton(primary.isRunning ? "Pause" : "Resume", tint: mode.tint) {
+                    if primary.isRunning { store.pause(primary.id) } else { store.resume(primary.id) }
+                }
+                IslandCircleButton("stop.fill", label: "Stop timer") { store.cancel(primary.id) }
+            } else {
+                IslandCapsuleButton("Start Timer", tint: mode.tint) {
+                    store.startCountdown(minutes: minutes, label: mode.title)
+                }
             }
             Spacer(minLength: 4)
             clock
         }
-        .frame(height: 44)
-    }
-
-    @ViewBuilder
-    private var primaryButton: some View {
-        let tint = mode.tint
-        let (title, action): (String, () -> Void) = {
-            if let primary {
-                return primary.isRunning ? ("Pause", { store.pause(primary.id) }) : ("Resume", { store.resume(primary.id) })
-            }
-            return ("Start Timer", { store.startCountdown(minutes: minutes, label: mode.title) })
-        }()
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundStyle(tint)
-                .frame(width: 128, height: 40)
-                .background(Capsule().fill(tint.opacity(0.26)))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .contentTransition(.interpolate)
-    }
-
-    private func circleButton(_ symbol: String, label: String, badge: Int? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(.white.opacity(0.16)))
-                .overlay(alignment: .topTrailing) {
-                    if let badge {
-                        Text("\(badge)")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.black)
-                            .padding(3)
-                            .background(Circle().fill(mode.tint))
-                            .offset(x: 2, y: -2)
-                    }
-                }
-                .contentShape(Circle())
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
+        .frame(height: IslandStyle.controlHeight + 4)
     }
 
     /// The selected length while idle; the live countdown while a timer runs.
@@ -194,7 +171,7 @@ struct TimerDeckView: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let seconds = primary?.remaining(at: context.date) ?? TimeInterval(minutes * 60)
             Text(TimerFormat.clock(seconds))
-                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .font(IslandStyle.figure)
                 .monospacedDigit()
                 .foregroundStyle(mode.tint)
                 .opacity(primary?.isRunning == false ? 0.6 : 1)

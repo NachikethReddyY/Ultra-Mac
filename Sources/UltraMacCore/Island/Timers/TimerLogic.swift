@@ -140,6 +140,21 @@ struct TimerEngine: Equatable, Sendable {
         timers.removeAll { $0.id == id }
     }
 
+    /// Sets how much is left, running or paused. The length grows with it, so
+    /// the progress ring stays honest when time is added.
+    mutating func setRemaining(_ id: UUID, seconds: TimeInterval, now: Date) {
+        let left = max(1, seconds)
+        update(id) { timer in
+            let before = timer.remaining(at: now)
+            timer.length = max(1, timer.length + (left - before))
+            if timer.endsAt != nil {
+                timer.endsAt = now.addingTimeInterval(left)
+            } else {
+                timer.pausedRemaining = left
+            }
+        }
+    }
+
     /// Finishes every timer whose time has come. Pomodoro timers move on to
     /// their next phase and keep running.
     mutating func tick(now: Date) -> [TimerEvent] {
