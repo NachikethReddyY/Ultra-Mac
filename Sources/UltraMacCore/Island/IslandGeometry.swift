@@ -1,0 +1,117 @@
+import AppKit
+
+/// Where the notch is on a screen and how big the island may get. Pure values,
+/// so the maths can be tested without a real display.
+public struct IslandGeometry: Equatable, Sendable {
+    /// The screen's frame in global (bottom-left origin) coordinates.
+    public let screenFrame: CGRect
+    /// The camera housing, or a menu-bar-high pill on a screen without one.
+    public let notchSize: CGSize
+    public let hasNotch: Bool
+
+    /// Room for the fully opened island, plus space for the spring to overshoot.
+    public static let panelSize = CGSize(width: 680, height: 300)
+    /// The open island's size, below which the panel lets clicks through.
+    public static let expandedSize = CGSize(width: 600, height: 230)
+    /// How wide each side of a live activity grows next to the notch.
+    public static let wingWidth: CGFloat = 84
+    /// Fallback width of the pill on a screen without a notch.
+    static let pillWidth: CGFloat = 190
+    /// Rounding the shape and hit area may disagree by.
+    public static let hitSlop: CGFloat = 4
+
+    public init(screenFrame: CGRect, notchSize: CGSize, hasNotch: Bool) {
+        self.screenFrame = screenFrame
+        self.notchSize = notchSize
+        self.hasNotch = hasNotch
+    }
+
+    /// Measures the notch from the values `NSScreen` reports.
+    ///
+    /// The height is rounded up to whole points: the 14-inch reports 33.5pt,
+    /// and without rounding a hairline of wallpaper shows above the island.
+    public static func measure(
+        screenFrame: CGRect,
+        safeAreaTop: CGFloat,
+        leftAuxiliary: CGRect?,
+        rightAuxiliary: CGRect?,
+        menuBarHeight: CGFloat
+    ) -> IslandGeometry {
+        if safeAreaTop > 0, let left = leftAuxiliary, let right = rightAuxiliary {
+            let width = screenFrame.width - left.width - right.width
+            if width > 0 {
+                return IslandGeometry(
+                    screenFrame: screenFrame,
+                    notchSize: CGSize(width: width.rounded(), height: safeAreaTop.rounded(.up)),
+                    hasNotch: true
+                )
+            }
+        }
+        let height = max(menuBarHeight.rounded(.up), 24)
+        return IslandGeometry(screenFrame: screenFrame, notchSize: CGSize(width: pillWidth, height: height), hasNotch: false)
+    }
+
+    @MainActor
+    public static func measure(_ screen: NSScreen) -> IslandGeometry {
+        measure(
+            screenFrame: screen.frame,
+            safeAreaTop: screen.safeAreaInsets.top,
+            leftAuxiliary: screen.auxiliaryTopLeftArea,
+            rightAuxiliary: screen.auxiliaryTopRightArea,
+            menuBarHeight: screen.frame.maxY - screen.visibleFrame.maxY
+        )
+    }
+
+    /// The panel's frame: fixed size, centred on the notch, flush with the top edge.
+    public var panelFrame: CGRect {
+        let size = Self.panelSize
+        return CGRect(
+            x: (screenFrame.midX - size.width / 2).rounded(),
+            y: screenFrame.maxY - size.height,
+            width: size.width,
+            height: size.height
+        )
+    }
+
+    /// The island's size for a presentation.
+    public func islandSize(for presentation: IslandPresentation) -> CGSize {
+        switch presentation {
+        case .closed:
+            notchSize
+        case .peek(let wide):
+            CGSize(width: notchSize.width + Self.wingWidth * 2 + (wide ? 60 : 0), height: notchSize.height)
+        case .expanded:
+            CGSize(width: max(Self.expandedSize.width, notchSize.width + 120), height: Self.expandedSize.height)
+        }
+    }
+
+    /// The island's rect in global coordinates, top-centred on the notch.
+    public func islandRect(for presentation: IslandPresentation) -> CGRect {
+        let size = islandSize(for: presentation)
+        return CGRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height, width: size.width, height: size.height)
+    }
+
+    /// Whether `point` (global coordinates) is over the island, with slop for rounding.
+    public func contains(_ point: CGPoint, presentation: IslandPresentation) -> Bool {
+        var rect = islandRect(for: presentation).insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop)
+        // The top edge extends past the screen so the pointer jammed against it counts.
+        rect.size.height += 20
+        return rect.contains(point)
+    }
+
+    /// The zone that opens the island when a file is dragged into it.
+    public func dragZone() -> CGRect {
+        let size = islandSize(for: .expanded)
+        return CGRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - 120, width: size.width, height: 140)
+    }
+}
+
+/// How much of the island is showing.
+public enum IslandPresentation: Equatable, Sendable {
+    /// Just the notch.
+    case closed
+    /// A live activity on either side of the notch. `wide` gives text more room.
+    case peek(wide: Bool)
+    /// Opened with tabs.
+    case expanded
+}
