@@ -74,7 +74,7 @@ struct MediaRemoteStreamDecoderTests {
 
     @Test func readsAFullPayload() throws {
         var decoder = MediaRemoteStreamDecoder()
-        let info = try #require(info(decoder.ingest(line(diff: false, full), now: now)))
+        let info = try #require(self.info(decoder.ingest(line(diff: false, full), now: now)))
         #expect(info.title == "Song")
         #expect(info.artist == "Band")
         #expect(info.album == "Record")
@@ -89,7 +89,7 @@ struct MediaRemoteStreamDecoderTests {
     @Test func mergesDiffsIntoTheLastState() throws {
         var decoder = MediaRemoteStreamDecoder()
         _ = decoder.ingest(line(diff: false, full), now: now)
-        let paused = try #require(info(decoder.ingest(line(diff: true, #"{"playing":false,"playbackRate":0,"elapsedTimeMicros":61000000}"#), now: now)))
+        let paused = try #require(self.info(decoder.ingest(line(diff: true, #"{"playing":false,"playbackRate":0,"elapsedTimeMicros":61000000}"#), now: now)))
         #expect(paused.title == "Song")
         #expect(!paused.isPlaying)
         #expect(paused.playbackRate == 0)
@@ -99,7 +99,7 @@ struct MediaRemoteStreamDecoderTests {
     @Test func nullInADiffRemovesTheKey() throws {
         var decoder = MediaRemoteStreamDecoder()
         _ = decoder.ingest(line(diff: false, full), now: now)
-        let result = try #require(info(decoder.ingest(line(diff: true, #"{"album":null}"#), now: now)))
+        let result = try #require(self.info(decoder.ingest(line(diff: true, #"{"album":null}"#), now: now)))
         #expect(result.album == "")
         #expect(result.title == "Song")
     }
@@ -107,7 +107,7 @@ struct MediaRemoteStreamDecoderTests {
     @Test func aFullPayloadReplacesEverything() throws {
         var decoder = MediaRemoteStreamDecoder()
         _ = decoder.ingest(line(diff: false, full), now: now)
-        let next = try #require(info(decoder.ingest(line(diff: false, #"{"title":"Other","bundleIdentifier":"com.apple.Music","playing":true}"#), now: now)))
+        let next = try #require(self.info(decoder.ingest(line(diff: false, #"{"title":"Other","bundleIdentifier":"com.apple.Music","playing":true}"#), now: now)))
         #expect(next.title == "Other")
         #expect(next.artist == "")
         #expect(next.duration == nil)
@@ -123,20 +123,20 @@ struct MediaRemoteStreamDecoderTests {
     @Test func aBrowserIsShownAsTheBrowser() throws {
         var decoder = MediaRemoteStreamDecoder()
         let payload = #"{"title":"Video","bundleIdentifier":"com.apple.WebKit.GPU","parentApplicationBundleIdentifier":"com.apple.Safari","playing":true}"#
-        let info = try #require(info(decoder.ingest(line(diff: false, payload), now: now)))
+        let info = try #require(self.info(decoder.ingest(line(diff: false, payload), now: now)))
         #expect(info.bundleID == "com.apple.Safari")
     }
 
     @Test func aTinyDurationIsUnknown() throws {
         var decoder = MediaRemoteStreamDecoder()
         let payload = #"{"title":"Tab","bundleIdentifier":"com.apple.Safari","playing":false,"durationMicros":40498}"#
-        let info = try #require(info(decoder.ingest(line(diff: false, payload), now: now)))
+        let info = try #require(self.info(decoder.ingest(line(diff: false, payload), now: now)))
         #expect(info.duration == nil)
     }
 
     @Test func playingFallsBackToTheRate() throws {
         var decoder = MediaRemoteStreamDecoder()
-        let info = try #require(info(decoder.ingest(line(diff: false, #"{"title":"T","bundleIdentifier":"a","playbackRate":1.5}"#), now: now)))
+        let info = try #require(self.info(decoder.ingest(line(diff: false, #"{"title":"T","bundleIdentifier":"a","playbackRate":1.5}"#), now: now)))
         #expect(info.isPlaying)
         #expect(info.playbackRate == 1.5)
     }
@@ -166,7 +166,7 @@ struct MediaRemoteStreamDecoderTests {
         // Captured from a real `stream --micros` run: an incomplete payload with a helper process.
         let payload = #"{"playbackRate":0,"timestampEpochMicros":1796948766607169,"album":"","elapsedTimeMicros":0,"bundleIdentifier":"com.apple.WebKit.GPU","parentApplicationBundleIdentifier":"com.apple.Safari","processIdentifier":73047,"title":"(4) WhatsApp","uniqueIdentifier":14987036,"artist":"","durationMicros":40498,"playing":false,"supportedCommands":[{"id":0,"name":"Play","enabled":true}]}"#
         var decoder = MediaRemoteStreamDecoder()
-        let info = try #require(info(decoder.ingest(line(diff: false, payload), now: now)))
+        let info = try #require(self.info(decoder.ingest(line(diff: false, payload), now: now)))
         #expect(info.title == "(4) WhatsApp")
         #expect(info.bundleID == "com.apple.Safari")
         #expect(!info.isPlaying)
