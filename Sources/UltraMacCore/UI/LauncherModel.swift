@@ -94,6 +94,7 @@ public final class LauncherModel {
         switch currentPage {
         case .features: "All Features"
         case .module(let id): row(id)?.name ?? "Ultra Mac"
+        case .cleaner(let page): page.title
         }
     }
 
@@ -138,14 +139,25 @@ public enum SidebarItem: Hashable {
     case features
     /// One installed feature's page.
     case module(String)
+    /// One page of the Cleaner, which has its own sidebar section.
+    case cleaner(CleanerPage)
 
     /// The item to show for `selection`. A missing selection, or a feature
-    /// that is no longer installed, falls back to All Features.
+    /// that is no longer installed, falls back to All Features. The Cleaner
+    /// opens on Checkup, and its pages need the Cleaner installed.
     public static func resolved(_ selection: SidebarItem?, installedIDs: [String]) -> SidebarItem {
         guard let selection else { return .features }
-        if case .module(let id) = selection, !installedIDs.contains(id) {
+        switch selection {
+        case .features:
             return .features
+        case .module(let id):
+            guard installedIDs.contains(id) else { return .features }
+            return id == cleanerID ? .cleaner(.checkup) : selection
+        case .cleaner:
+            return installedIDs.contains(cleanerID) ? selection : .features
         }
-        return selection
     }
+
+    /// Same as `CleanerModule.moduleID`. Repeated here because that constant is main-actor isolated.
+    private static let cleanerID = "cleaner"
 }

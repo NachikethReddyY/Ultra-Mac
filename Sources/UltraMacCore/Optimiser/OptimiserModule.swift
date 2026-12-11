@@ -8,7 +8,7 @@ public final class OptimiserModule: FunModule {
     public let id = "optimiser"
     public let name = "Optimiser"
     public let symbol = "arrow.down.right.and.arrow.up.left.circle"
-    public let summary = "Shrinks, converts and cleans the images that land in folders you choose, in the background."
+    public let summary = "Shrinks, converts and cleans images that land in folders you choose, optimises whole folders of images, PDFs, videos and documents on demand, and shows what it saved."
     public let category: ModuleCategory = .files
     public let enabledByDefault = true
 

@@ -4,9 +4,14 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Select Swift
@@ -14,4 +19,15 @@ jobs:
       - name: Build
         run: swift build
       - name: Test
-        run: swift test
+        # Skips suites that need real hardware (Vision, video encoders), the real disk or
+        # other processes. They run locally with `swift test`; virtual runners hang on them.
+        run: >
+          swift test
+          --skip SimilarImageFinderTests
+          --skip MediaFileOptimiserTests
+          --skip ArchiveFileOptimiserTests
+          --skip CleanerSystemTests
+          --skip PerformanceTests
+          --skip SpaceMapTests
+          --skip DiskAnalyzerTests
+        timeout-minutes: 10

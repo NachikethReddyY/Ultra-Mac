@@ -56,7 +56,7 @@ public enum PermissionKind: String, CaseIterable, Sendable, Hashable {
 
     public var reason: String {
         switch self {
-        case .fullDiskAccess: "Lets Optimiser watch folders such as Downloads and Desktop."
+        case .fullDiskAccess: "Lets Optimiser watch folders such as Downloads and Desktop, and Cleaner see caches, app leftovers and the Trash."
         case .microphone: "Lets Dictation hear you."
         case .accessibility: "Lets Dictation and Spelling & Grammar read and type text in other apps, and Presentation Mode take clicks."
         case .screenRecording: "Lets Screenshots, Lid Fold and Words on Screen see the screen."
