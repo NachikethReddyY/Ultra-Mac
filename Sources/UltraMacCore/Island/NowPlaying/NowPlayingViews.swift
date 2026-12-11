@@ -49,9 +49,10 @@ struct NowPlayingEqualiser: View {
     }
 }
 
-/// A bar for the playing position. Drag to seek; it moves by itself while playing.
+/// A capsule for the playing position. Drag to seek; it moves by itself while playing.
 struct NowPlayingScrubber: View {
     let service: NowPlayingService
+    var tint: Color = IslandStyle.pink
     /// While the pointer is down: the position it points at, 0 to 1.
     @State private var dragFraction: Double?
 
@@ -62,7 +63,7 @@ struct NowPlayingScrubber: View {
         let duration = info?.duration
         TimelineView(.animation(minimumInterval: 0.25, paused: !playing || dragFraction != nil)) { context in
             let played = playedSeconds(info: info, duration: duration, now: context.date)
-            VStack(spacing: 4) {
+            VStack(spacing: 5) {
                 bar(fraction: NowPlayingTimeline.fraction(elapsed: played, duration: duration), duration: duration)
                 HStack {
                     Text(NowPlayingTimeFormat.clock(played))
@@ -71,8 +72,8 @@ struct NowPlayingScrubber: View {
                         Text(NowPlayingTimeFormat.remaining(elapsed: played, duration: duration))
                     }
                 }
-                .font(.system(size: 10, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.6))
+                .font(IslandStyle.caption.monospacedDigit())
+                .foregroundStyle(IslandStyle.secondary)
             }
         }
     }
@@ -86,11 +87,11 @@ struct NowPlayingScrubber: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.22))
-                Capsule().fill(.white).frame(width: max(5, width * (fraction ?? 0)))
+                Capsule().fill(IslandStyle.fill)
+                Capsule().fill(tint).frame(width: max(8, width * (fraction ?? 0)))
                     .opacity(fraction == nil ? 0 : 1)
             }
-            .frame(height: dragFraction == nil ? 5 : 8)
+            .frame(height: dragFraction == nil ? 6 : 10)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(
@@ -111,51 +112,108 @@ struct NowPlayingScrubber: View {
         .accessibilityElement()
         .accessibilityLabel("Playback position")
         .accessibilityValue(fraction.map { "\(Int($0 * 100)) percent" } ?? "unknown")
+        .accessibilityAdjustableAction { direction in
+            guard let duration else { return }
+            let now = service.elapsed(at: .now)
+            switch direction {
+            case .increment: service.seek(to: min(duration, now + 10))
+            case .decrement: service.seek(to: max(0, now - 10))
+            @unknown default: break
+            }
+        }
     }
 }
 
 /// The Now Playing page of the open island.
+///
+/// Header: the playing app's icon and name left of the camera, an "open app"
+/// button right of it. Body: artwork on the left; on the right the title,
+/// artist, a seek capsule with times, and the transport row. The scrubber and
+/// the play button take their colour from the artwork.
 struct NowPlayingTabView: View {
     let service: NowPlayingService
     /// Called after the playing app is brought forward, so the island can close.
     let onActivateSource: () -> Void
 
-    var body: some View {
-        if service.hasTrack {
-            HStack(alignment: .center, spacing: 18) {
-                Button {
-                    service.activateSource()
-                    onActivateSource()
-                } label: {
-                    NowPlayingArtworkView(service: service, size: 80, cornerRadius: 14)
-                }
-                .buttonStyle(.plain)
-                .help("Open the playing app")
-                .accessibilityLabel("Open the playing app")
+    @State private var tint: Color?
+    @State private var sourceName = ""
 
-                VStack(alignment: .leading, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(service.title)
-                            .font(.system(size: 15, weight: .semibold))
-                            .lineLimit(1)
-                        Text(subtitle)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.65))
-                            .lineLimit(1)
-                    }
-                    NowPlayingScrubber(service: service)
-                    controls
-                }
+    private var accent: Color { tint ?? IslandStyle.pink }
+    /// Changes when the song or its artwork does, so the tint is worked out once per track.
+    private var tintKey: String {
+        let art = service.artwork.map { "\(ObjectIdentifier($0).hashValue)" } ?? "none"
+        return "\(service.info?.trackKey ?? "")|\(art)"
+    }
+
+    var body: some View {
+        IslandPage {
+            header
+        } trailing: {
+            if service.hasTrack {
+                IslandCircleButton("arrow.up.forward.app", label: "Open the playing app", size: 28) { openSource() }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            VStack(spacing: 6) {
-                Image(systemName: "music.note").font(.title2)
-                Text("Nothing playing").font(.callout)
+        } content: {
+            if service.hasTrack {
+                playing
+            } else {
+                IslandEmptyState(symbol: "music.note", title: "Nothing playing")
             }
-            .foregroundStyle(.white.opacity(0.55))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .task(id: tintKey) {
+            tint = NowPlayingTint.tint(for: service.artwork)?.color
+        }
+        .task(id: service.sourceBundleID) {
+            sourceName = service.sourceBundleID.map(NowPlayingSourceName.name(for:)) ?? ""
+        }
+    }
+
+    // MARK: Pieces
+
+    @ViewBuilder
+    private var header: some View {
+        if service.hasTrack {
+            HStack(spacing: 6) {
+                if let icon = service.sourceIcon {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 16, height: 16)
+                        .accessibilityHidden(true)
+                }
+                Text(sourceName)
+                    .font(IslandStyle.caption)
+                    .foregroundStyle(IslandStyle.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var playing: some View {
+        HStack(alignment: .center, spacing: 18) {
+            Button { openSource() } label: {
+                NowPlayingArtworkView(service: service, size: 110, cornerRadius: 14)
+            }
+            .buttonStyle(.plain)
+            .help("Open the playing app")
+            .accessibilityLabel("Open the playing app")
+
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(service.title)
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(IslandStyle.body)
+                        .foregroundStyle(IslandStyle.secondary)
+                        .lineLimit(1)
+                }
+                NowPlayingScrubber(service: service, tint: accent)
+                controls
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.snappy(duration: 0.3), value: accent)
     }
 
     private var subtitle: String {
@@ -164,27 +222,50 @@ struct NowPlayingTabView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 26) {
+        HStack(spacing: 30) {
             Spacer(minLength: 0)
-            control("backward.fill", label: "Previous", size: 16) { service.previous() }
-            control(service.isPlaying ? "pause.fill" : "play.fill", label: service.isPlaying ? "Pause" : "Play", size: 24) {
-                service.togglePlayPause()
+            glyph("backward.fill", label: "Previous") { service.previous() }
+            Button { service.togglePlayPause() } label: {
+                Image(systemName: service.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(accent)
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(accent.opacity(0.26)))
+                    .contentShape(Circle())
+                    .contentTransition(.symbolEffect(.replace))
             }
-            control("forward.fill", label: "Next", size: 16) { service.next() }
+            .buttonStyle(.plain)
+            .accessibilityLabel(service.isPlaying ? "Pause" : "Play")
+            glyph("forward.fill", label: "Next") { service.next() }
             Spacer(minLength: 0)
         }
-        .frame(height: 30)
+        .frame(height: 46)
     }
 
-    private func control(_ symbol: String, label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+    private func glyph(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
-                .frame(width: 34, height: 30)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .frame(width: 40, height: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
         .accessibilityLabel(label)
+    }
+
+    private func openSource() {
+        service.activateSource()
+        onActivateSource()
+    }
+}
+
+/// The display name of the app that owns a bundle identifier.
+enum NowPlayingSourceName {
+    static func name(for bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return bundleID.split(separator: ".").last.map(String.init) ?? bundleID
+        }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
     }
 }
