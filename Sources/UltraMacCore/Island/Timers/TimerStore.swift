@@ -59,8 +59,8 @@ final class TimerStore {
         tick()
     }
 
-    func startCountdown(minutes: Int) {
-        engine.startCountdown(seconds: TimeInterval(minutes * 60), now: clock())
+    func startCountdown(minutes: Int, label: String? = nil) {
+        engine.startCountdown(seconds: TimeInterval(minutes * 60), now: clock(), label: label)
         changed()
     }
 

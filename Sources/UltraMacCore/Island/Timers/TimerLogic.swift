@@ -63,6 +63,8 @@ struct TimerItem: Codable, Identifiable, Equatable, Sendable {
     var endsAt: Date?
     /// How much is left, while paused.
     var pausedRemaining: TimeInterval?
+    /// "Focus" or "Break" for countdowns started from those modes.
+    var label: String?
 
     var isRunning: Bool { endsAt != nil }
 
@@ -73,6 +75,7 @@ struct TimerItem: Codable, Identifiable, Equatable, Sendable {
 
     var title: String {
         if let phase { return "Pomodoro · \(phase.title)" }
+        if let label { return "\(label) · \(TimerFormat.durationName(length))" }
         return TimerFormat.durationName(length)
     }
 
@@ -104,9 +107,9 @@ struct TimerEngine: Equatable, Sendable {
     init(timers: [TimerItem] = []) { self.timers = timers }
 
     @discardableResult
-    mutating func startCountdown(seconds: TimeInterval, now: Date, id: UUID = UUID()) -> UUID {
+    mutating func startCountdown(seconds: TimeInterval, now: Date, id: UUID = UUID(), label: String? = nil) -> UUID {
         let length = max(1, seconds)
-        timers.append(TimerItem(id: id, kind: .countdown, length: length, endsAt: now.addingTimeInterval(length)))
+        timers.append(TimerItem(id: id, kind: .countdown, length: length, endsAt: now.addingTimeInterval(length), label: label))
         return id
     }
 

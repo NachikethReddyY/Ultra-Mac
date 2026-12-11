@@ -26,7 +26,7 @@ final class TimersFeature: IslandFeature {
         store.onChange = { [weak self] in self?.refresh() }
         store.onEvents = { [weak self] events in self?.announce(events) }
         center.register(IslandTab(id: Self.tabID, title: "Timers", symbol: "timer", order: 3) {
-            TimersTabView(store: store)
+            TimerDeckView(store: store)
         })
         store.restore()
         refresh()
@@ -73,7 +73,9 @@ final class TimersFeature: IslandFeature {
     /// Plays the sound, shows "Time's up" and opens the island on the timers tab.
     private func announce(_ events: [TimerEvent]) {
         guard let center, let event = events.last else { return }
-        if let sound = NSSound(named: "Glass") {
+        if TimerPreferences.isMuted {
+            // Muted from the timer page: no sound, the island still opens.
+        } else if let sound = NSSound(named: "Glass") {
             sound.play()
         } else {
             Self.log.notice("The Glass sound is missing; timer finished silently")
@@ -133,73 +135,7 @@ private struct TimerRing: View {
 
 // MARK: - Tab
 
-private struct TimersTabView: View {
-    let store: TimerStore
-    @State private var customMinutes = 15
-
-    private static let presets = [1, 3, 5, 10, 15, 25]
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                    ForEach(Self.presets, id: \.self) { minutes in
-                        chip("\(minutes) min") { store.startCountdown(minutes: minutes) }
-                    }
-                }
-                chip("Pomodoro  25 · 5", symbol: "leaf.fill", tint: .green) { store.startPomodoro() }
-                HStack(spacing: 8) {
-                    stepButton("minus", up: false)
-                    Text("\(customMinutes) min")
-                        .font(.system(size: 13, weight: .semibold))
-                        .monospacedDigit()
-                        .frame(minWidth: 56)
-                    stepButton("plus", up: true)
-                    Spacer(minLength: 0)
-                    Button("Start") { store.startCountdown(minutes: customMinutes) }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .tint(.orange)
-                }
-            }
-            .frame(width: 230)
-
-            RunningTimers(store: store)
-                .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func chip(_ title: String, symbol: String? = nil, tint: Color = .white, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if let symbol { Image(systemName: symbol) }
-                Text(title)
-            }
-            .font(.system(size: 12, weight: .semibold))
-            .frame(maxWidth: .infinity)
-            .frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 8).fill(tint.opacity(tint == .white ? 0.14 : 0.25)))
-            .contentShape(RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func stepButton(_ symbol: String, up: Bool) -> some View {
-        Button {
-            customMinutes = TimerStepper.step(customMinutes, up: up)
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(.white.opacity(0.14)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(up ? "More minutes" : "Fewer minutes")
-    }
-}
-
-private struct RunningTimers: View {
+struct RunningTimers: View {
     let store: TimerStore
 
     var body: some View {
