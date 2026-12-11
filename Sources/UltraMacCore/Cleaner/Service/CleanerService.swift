@@ -327,6 +327,7 @@ public final class CleanerService {
             reports.removeLast(reports.count - Self.reportLimit)
         }
         saveReports()
+        CleanerIsland.announce(report)
         return report
     }
 

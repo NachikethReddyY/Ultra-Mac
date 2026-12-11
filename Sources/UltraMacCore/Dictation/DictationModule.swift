@@ -19,6 +19,7 @@ public final class DictationModule: FunModule {
     public let category: ModuleCategory = .voice
 
     public let controller: DictationController
+    private var island: DictationIsland?
 
     public init(controller: DictationController? = nil) {
         self.controller = controller ?? DictationController(
@@ -63,9 +64,12 @@ public final class DictationModule: FunModule {
     public func start(context: ActionContext) {
         controller.settings.reload()
         controller.start()
+        if island == nil { island = DictationIsland(controller: controller) }
     }
 
     public func stop() {
+        island?.stop()
+        island = nil
         controller.stop()
     }
 }

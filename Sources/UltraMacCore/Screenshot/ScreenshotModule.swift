@@ -289,6 +289,7 @@ public final class ScreenshotModule: FunModule {
             return
         }
         ScreenshotOutput.copyImage(png: png, image: image)
+        var wasSaved = true
         if ScreenshotSettings.aiNamingEnabled(), LocalModelStatus.current == .available {
             let format = ScreenshotSettings.format(for: kind)
             let pending = ScreenshotSettings.saveFolder()
@@ -298,7 +299,10 @@ public final class ScreenshotModule: FunModule {
             nameInBackground(pending: pending, image: image, textSource: captured, appName: appName, format: format)
         } else if let saved = try? ScreenshotOutput.saveImage(image, kind: kind, appName: appName) {
             line.hang(saved, from: origin)
+        } else {
+            wasSaved = false
         }
+        ScreenshotIsland.announce(image, saved: wasSaved)
         if let history {
             try? ScreenshotOutput.addToHistory(png: png, image: image, store: history)
         }

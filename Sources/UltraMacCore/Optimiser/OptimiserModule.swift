@@ -19,6 +19,8 @@ public final class OptimiserModule: FunModule {
         }]
     }
 
+    private var island: OptimiserIsland?
+
     public init() {}
 
     public var settingsView: AnyView? {
@@ -27,9 +29,12 @@ public final class OptimiserModule: FunModule {
 
     public func start(context: ActionContext) {
         OptimiserService.shared.start()
+        if island == nil { island = OptimiserIsland() }
     }
 
     public func stop() {
+        island?.stop()
+        island = nil
         OptimiserService.shared.stop()
     }
 }

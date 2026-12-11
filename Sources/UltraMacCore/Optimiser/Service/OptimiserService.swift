@@ -21,6 +21,8 @@ public final class OptimiserService {
     public private(set) var skipCounts: [SkipReason: Int] = [:]
     public private(set) var powerConstraint: PowerConstraint?
     private var outstanding: [String: OptimiserJob] = [:]
+    /// Files from the watched folders that wait or are being worked on.
+    public var pendingCount: Int { outstanding.count }
     private var watchedFolderCount = 0
 
     public let settings: OptimiserSettings
