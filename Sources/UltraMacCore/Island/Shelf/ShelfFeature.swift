@@ -1,9 +1,64 @@
-import Foundation
+import OSLog
+import SwiftUI
 
-/// Stub. Replaced by the real feature.
+private let log = Logger(subsystem: "com.funmac.app", category: "Island")
+
+/// The shelf: drop files on the island to keep them close, drag them out when needed.
+/// Registers the Shelf tab and shows the item count beside the notch while the shelf has items.
 @MainActor
 final class ShelfFeature: IslandFeature {
+    static let activityID = "shelf"
+
+    private let makeStore: () -> ShelfStore
+    private var store: ShelfStore?
+    private var actions: ShelfActions?
+    private weak var center: IslandCenter?
+
+    init(makeStore: @escaping () -> ShelfStore = { ShelfStore() }) {
+        self.makeStore = makeStore
+    }
+
     func isEnabled(in settings: IslandSettings) -> Bool { settings.showsShelf }
-    func start(center: IslandCenter) {}
-    func stop() {}
+
+    func start(center: IslandCenter) {
+        guard store == nil else { return }
+        let store = makeStore()
+        let actions = ShelfActions(store: store)
+        self.store = store
+        self.actions = actions
+        self.center = center
+
+        center.register(IslandTab(id: IslandTabID.shelf, title: "Shelf", symbol: "tray.full.fill", order: 1) {
+            ShelfView(actions: actions)
+        })
+        store.onChange = { [weak self] in self?.syncActivity() }
+        syncActivity()
+        log.notice("Shelf started with \(store.items.count) items")
+    }
+
+    func stop() {
+        store?.onChange = nil
+        center?.unregister(tab: IslandTabID.shelf)
+        center?.end(Self.activityID)
+        store = nil
+        actions = nil
+        center = nil
+    }
+
+    /// A quiet notice beside the notch while there is anything on the shelf.
+    private func syncActivity() {
+        guard let center, let store else { return }
+        let count = store.items.count
+        guard count > 0 else {
+            center.end(Self.activityID)
+            return
+        }
+        center.post(IslandActivity(
+            id: Self.activityID,
+            kind: .notice,
+            leading: Image(systemName: "tray.full.fill"),
+            trailing: Text("\(count)").monospacedDigit(),
+            tabID: IslandTabID.shelf
+        ))
+    }
 }
