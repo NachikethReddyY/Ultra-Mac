@@ -103,6 +103,7 @@ private struct IslandSettingsView: View {
             Toggle("Click the notch", isOn: $settings.value.openOnClick)
             Toggle("Swipe down on the notch", isOn: $settings.value.openOnSwipe)
             Toggle("Drag a file to the notch", isOn: $settings.value.openOnDrag)
+            Toggle("Trackpad feedback when opening", isOn: $settings.value.hapticOnOpen)
         } header: {
             Text("Open with")
         } footer: {

@@ -119,7 +119,7 @@ struct MediaRemoteStreamDecoder {
         let timestamp = number(payload["timestampEpochMicros"]).map { Date(timeIntervalSince1970: $0 / 1_000_000) } ?? now
         let artwork = (payload["artworkData"] as? String).flatMap { Data(base64Encoded: $0) }.flatMap { $0.isEmpty ? nil : $0 }
 
-        return NowPlayingInfo(
+        var info = NowPlayingInfo(
             title: title,
             artist: payload["artist"] as? String ?? "",
             album: payload["album"] as? String ?? "",
@@ -131,6 +131,19 @@ struct MediaRemoteStreamDecoder {
             bundleID: bundleID,
             artworkData: artwork
         )
+        let source = bundleID.lowercased()
+        let micros = number(payload["durationMicros"]) ?? 0
+        let bare = info.artist.isEmpty && info.album.isEmpty && artwork == nil
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let alertName = ["notification", "notification sound", "notifications", "message received"].contains(name)
+        // A browser may publish only the tab title first, before the duration arrives.
+        let whatsapp = source == "net.whatsapp.whatsapp" || source == "net.whatsapp.whatsapp.shared"
+            || name.range(of: #"^(\(\d+\)\s*)?whatsapp( web)?$"#, options: .regularExpression) != nil
+        info.isAlertSound = ["com.apple.notificationcenterui", "com.apple.usernotificationsd"].contains(source)
+            || (whatsapp && micros <= 3_000_000 && info.artist.isEmpty && info.album.isEmpty)
+            || (bare && micros > 0 && micros <= 3_000_000)
+            || (bare && micros <= 0 && alertName)
+        return info
     }
 
     private static func number(_ value: Any?) -> Double? {

@@ -2,6 +2,12 @@ import Foundation
 
 /// One file waiting to be looked at.
 public struct OptimiserJob: Hashable, Sendable {
+    // Start the quiet period at arrival, so queued files settle in parallel.
+    var arrival: Arrival?
+    struct Arrival: Hashable, Sendable {
+        let signature: FileSignature
+        let observed: Date
+    }
     public var path: String
     public var ruleID: UUID
     /// Not a file that just arrived: an explicit "Process existing", or catching up.
@@ -59,7 +65,7 @@ public actor OptimiserQueue {
 
     public init(
         maxConcurrent: Int = OptimiserQueue.defaultMaxConcurrent,
-        overflowDelay: Duration = .seconds(2),
+        overflowDelay: Duration = .milliseconds(100),
         constraint: @escaping @Sendable () -> PowerConstraint? = { PowerConstraint.current() },
         work: @escaping Work
     ) {
@@ -108,7 +114,7 @@ public actor OptimiserQueue {
                 start(waiting.remove(at: index), after: nil)
             } else if !isOverflowRunning, let index = overflow.firstIndex(where: mayRun) {
                 isOverflowRunning = true
-                start(overflow.remove(at: index), after: overflowDelay)
+                start(overflow.remove(at: index), after: isConstrained ? max(.seconds(2), overflowDelay) : overflowDelay)
             } else {
                 return
             }

@@ -223,6 +223,17 @@ struct IslandCompanionTests {
         #expect(center.companion == nil)
     }
 
+    @Test func aTemporaryNoticeGetsItsOwnDestinationThenReturnsToMusic() {
+        let now = Date()
+        let music = makeActivity("music", .media)
+        let notice = makeActivity("shot", .notice, expiresAt: now.addingTimeInterval(3))
+        let items = [music, notice]
+        #expect(IslandArbiter.choose(from: items, now: now)?.destination == IslandTabID.home)
+        #expect(IslandArbiter.companion(from: items, now: now)?.id == "music")
+        #expect(IslandArbiter.choose(from: items, now: now.addingTimeInterval(3))?.id == "music")
+        #expect(IslandArbiter.choose(from: items + [makeActivity("mic", .live)], now: now)?.id == "mic")
+    }
+
     @Test func testNoticesNeverBecomeTheCompanion() {
         let center = IslandCenter()
         center.post(makeActivity("music", .media))

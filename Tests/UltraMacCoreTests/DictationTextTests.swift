@@ -198,6 +198,26 @@ private struct FakeRefiner: TextRefiner {
 }
 
 struct DictationPipelineTests {
+    @Test func interactiveBudgetIsBoundedAndOldSettingsCanOptOut() throws {
+        var settings = try JSONDecoder().decode(DictationSettings.self, from: Data("{}".utf8))
+        let long = String(repeating: "words ", count: 500)
+        #expect(settings.interactiveTimeout(for: long, style: .natural) == .seconds(3))
+        let rewrite = DictationStyle(name: "Translation", allowRewrite: true)
+        #expect(settings.interactiveTimeout(for: long, style: rewrite) == .seconds(30))
+        settings.limitCleanupWait = false
+        #expect(settings.interactiveTimeout(for: long, style: .natural) == .seconds(30))
+    }
+
+    @Test func expiredDeadlineNeverStartsAnotherModelRequest() async {
+        let pipeline = DictationPipeline(settings: DictationSettings(), refiner: FakeRefiner { text in
+            Issue.record("The deadline has already expired")
+            return text
+        }, timeout: .zero)
+        let result = await pipeline.process("one two three\nfour five six", style: .natural)
+        #expect(result.text == "one two three\nfour five six")
+        #expect(!result.usedModel)
+    }
+
     @Test func usesTheModelWhenItBehaves() async {
         let pipeline = DictationPipeline(settings: DictationSettings(), refiner: FakeRefiner { _ in "We ship on Friday." })
         let result = await pipeline.process("um we ship on friday", style: .natural)

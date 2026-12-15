@@ -21,7 +21,7 @@ public enum IslandActivityKind: Int, Comparable, CaseIterable, Sendable {
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 
     /// The kinds the user may put in their own order. HUDs and live
-    /// activities always come first and notices last.
+    /// activities always come first, followed by time-limited notices.
     public static let orderable: [IslandActivityKind] = [.media, .timer, .progress]
 
     /// A stable name for settings.
@@ -84,6 +84,8 @@ public struct IslandActivity: Identifiable {
     public var expiresAt: Date?
     /// The tab that opens when the activity is clicked.
     public var tabID: String?
+    /// A notice with no page of its own must not reopen a stale player.
+    var destination: String? { tabID ?? (kind == .notice ? IslandTabID.home : nil) }
     /// Set by the centre on every post, so the newest of equal kinds wins.
     public internal(set) var updatedAt: Date = .distantPast
 
@@ -208,8 +210,7 @@ public enum IslandArbiter {
     @MainActor
     ///
     /// `order` is the user's order for the orderable kinds. `promoted` is an
-    /// activity the user swiped into the wings; it beats everything but HUDs
-    /// and live activities.
+    /// activity the user swiped into the wings; it yields to HUDs, live activities and temporary notices.
     public static func rank(
         _ activities: some Collection<IslandActivity>, now: Date,
         order: [IslandActivityKind] = IslandActivityKind.orderable, promoted: String? = nil
@@ -218,10 +219,10 @@ public enum IslandArbiter {
             switch activity.kind {
             case .hud: return 0
             case .live: return 1
-            case .notice: return 100
+            case .notice: return activity.expiresAt == nil ? 100 : 2
             default:
-                if activity.id == promoted { return 2 }
-                return 3 + (order.firstIndex(of: activity.kind) ?? (10 + activity.kind.rawValue))
+                if activity.id == promoted { return 3 }
+                return 4 + (order.firstIndex(of: activity.kind) ?? (10 + activity.kind.rawValue))
             }
         }
         return activities

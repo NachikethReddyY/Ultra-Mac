@@ -8,11 +8,26 @@ enum ProcessRunner {
         let stderr: String
     }
 
+    /// Cancelling a batch should also interrupt a running archive tool.
+    static func runCancellable(_ executable: URL, _ arguments: [String], in directory: URL? = nil,
+                               stdin: Data? = nil) async throws -> Output {
+        let process = Process()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let output = try run(executable, arguments, in: directory, stdin: stdin, process: process)
+            try Task.checkCancellation()
+            return output
+        } onCancel: {
+            if process.isRunning { process.terminate() }
+        }
+    }
+
     /// Stderr goes to a temp file (read after exit). Stdout is a pipe read to its end before
     /// waiting, which avoids the 64 KB pipe deadlock. Stdin, when given, is written and closed.
     static func run(_ executable: URL, _ arguments: [String], in directory: URL? = nil,
-                    stdin: Data? = nil, timeout: Duration = .seconds(300)) throws -> Output {
-        let process = Process()
+                    stdin: Data? = nil, timeout: Duration = .seconds(300),
+                    process: Process = Process()) throws -> Output {
+        try Task.checkCancellation()
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = directory
@@ -32,10 +47,11 @@ enum ProcessRunner {
         process.standardError = stderrHandle
 
         let watchdog = Watchdog(process)
+        defer { try? stderrHandle.close() }
         try process.run()
-        try? stderrHandle.close()
+        if Task.isCancelled, process.isRunning { process.terminate() }
 
-        DispatchQueue.global().asyncAfter(deadline: .now() + seconds(of: timeout)) { watchdog.fire() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds(of: timeout)) { [weak watchdog] in watchdog?.fire() }
 
         if let stdin, let stdinPipe {
             try? stdinPipe.fileHandleForWriting.write(contentsOf: stdin)

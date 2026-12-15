@@ -82,13 +82,17 @@ public final class StatusMenu: NSObject, NSMenuDelegate {
         }
 
         let recording = controller.phase == .recording
-        if let toggle = row.actions.first(where: { $0.id == DictationModule.toggleActionID }) {
+        if controller.phase == .polishing && !controller.isEditing {
+            items.append(ActionMenuItem("Skip Polishing", symbol: "forward.end") { controller.skipPolishing() })
+        }
+        if !controller.phase.isBusy || recording,
+           let toggle = row.actions.first(where: { $0.id == DictationModule.toggleActionID }) {
             let item = actionItem(toggle, in: row, title: recording ? "Stop Dictation" : "Start Dictation",
                                   symbol: recording ? "stop.circle" : "mic")
             if !recording, let hint = toggle.hint { item.subtitle = hint }
             items.append(item)
         }
-        if recording {
+        if controller.phase.isBusy {
             items.append(ActionMenuItem("Cancel Dictation", symbol: "xmark.circle") { controller.cancel() })
         }
         for (id, title) in [

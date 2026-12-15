@@ -6,6 +6,17 @@ import Testing
     private let unzip = URL(fileURLWithPath: "/usr/bin/unzip")
     private let zip = URL(fileURLWithPath: "/usr/bin/zip")
 
+    @Test func cancellingStopsAnActiveTool() async throws {
+        let task = Task {
+            try await ProcessRunner.runCancellable(URL(fileURLWithPath: "/bin/sleep"), ["10"])
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        let start = ContinuousClock.now
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+
     /// Creates `archive` from `names` (relative to `folder`) with /usr/bin/zip, in the order given.
     private func makeArchive(_ archive: URL, from names: [String], in folder: URL,
                              stored: Bool = true, password: String? = nil) throws {

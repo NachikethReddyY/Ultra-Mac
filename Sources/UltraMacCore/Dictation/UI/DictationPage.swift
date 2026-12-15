@@ -10,27 +10,38 @@ struct DictationFeatureView: View {
     let model: LauncherModel
     let dictation: DictationModule
 
+    @State private var compactNavigation = false
+
     var body: some View {
-        // The page is given exactly the room there is, so SwiftUI does not
-        // also measure the whole of a long form to find its ideal size.
         GeometryReader { proxy in
             page.frame(width: proxy.size.width, height: proxy.size.height)
         }
-            // The pages sit in the window toolbar, on the same row as the
-            // traffic lights and the title, rather than in a bar of their own.
-            .toolbar {
+        .onGeometryChange(for: Bool.self) { $0.size.width < 650 } action: { compactNavigation = $0 }
+        .safeAreaInset(edge: .top) {
+            // The six-segment toolbar item disappears into overflow in small windows.
+            if compactNavigation {
+                sectionPicker.pickerStyle(.menu)
+                    .padding(.horizontal, 20).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.bar)
+            }
+        }
+        .toolbar {
+            if !compactNavigation {
                 ToolbarItem(placement: .principal) {
-                    Picker("Page", selection: Binding(
-                        get: { model.dictationSection }, set: { model.dictationSection = $0 }
-                    )) {
-                        ForEach(DictationSection.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    sectionPicker.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
-            .navigationTitle("Dictation")
+        }
+        .navigationTitle("Dictation")
+    }
+
+    private var sectionPicker: some View {
+        Picker("Page", selection: Binding(
+            get: { model.dictationSection }, set: { model.dictationSection = $0 }
+        )) {
+            ForEach(DictationSection.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
     }
 
     @ViewBuilder
@@ -196,11 +207,13 @@ struct DictationHomeView: View {
         if microphone != .authorized {
             items.append(AnyView(step("mic", "Microphone", "Lets Dictation hear you.") {
                 Button(PermissionKind.microphone.requestTitle) { PermissionKind.microphone.request() }
+                    .accessibilityLabel("Allow microphone access")
             }))
         }
         if !trusted {
             items.append(AnyView(step("hand.raised", "Accessibility", "Needed for the dictation key and for typing into other apps. If it is already on, remove Ultra Mac from the list and add it again.") {
                 Button(PermissionKind.accessibility.requestTitle) { PermissionKind.accessibility.request() }
+                    .accessibilityLabel("Allow Accessibility access")
             }))
         }
         if controller.modelState != .ready {

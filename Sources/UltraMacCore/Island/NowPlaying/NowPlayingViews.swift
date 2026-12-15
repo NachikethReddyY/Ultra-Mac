@@ -29,11 +29,12 @@ struct NowPlayingArtworkView: View {
 
 /// Four small bars that dance while music plays and rest while it is paused.
 struct NowPlayingEqualiser: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let service: NowPlayingService
 
     var body: some View {
         // Read here, not inside the timeline, so a change in playback redraws this view.
-        let playing = service.isPlaying
+        let playing = service.isPlaying && !reduceMotion
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !playing)) { context in
             let heights = EqualiserBars.heights(at: context.date.timeIntervalSinceReferenceDate, playing: playing)
             HStack(alignment: .center, spacing: 2) {

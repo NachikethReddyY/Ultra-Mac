@@ -31,26 +31,15 @@ public struct PNGQuantEngine: ImageEngine {
         guard case .optimise(let quality) = step else { throw EngineError("pngquant only optimises") }
         // Near-lossless keeps quality high; smaller accepts more visible loss.
         let range = quality == .nearLossless ? "90-100" : "60-85"
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = ["--quality=\(range)", "--force", "--skip-if-larger", "--output", output.path, input.path]
-        let stderr = Pipe()
-        process.standardError = stderr
-        process.standardOutput = Pipe()
-        do {
-            try process.run()
-        } catch {
-            throw EngineError("pngquant could not start: \(error.localizedDescription)")
-        }
-        process.waitUntilExit()
-        // Exit 99 means the quality target could not be met; the input is then kept unchanged.
-        if process.terminationStatus == 99 {
+        let arguments = ["--quality=\(range)", "--force", "--skip-if-larger", "--output", output.path, input.path]
+        let result = try ProcessRunner.run(executable, arguments)
+        // pngquant returns 98 for a larger output and 99 for an unmet quality target.
+        if result.status == 98 || result.status == 99 {
             try FileManager.default.copyItem(at: input, to: output)
             return
         }
-        guard process.terminationStatus == 0 else {
-            let message = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            throw EngineError("pngquant failed (\(process.terminationStatus)) \(message.trimmingCharacters(in: .whitespacesAndNewlines))")
+        guard result.status == 0 else {
+            throw EngineError("pngquant failed (\(result.status)) \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
         // With --skip-if-larger, pngquant writes nothing when the result is not smaller. Keep the input then.
         if !FileManager.default.fileExists(atPath: output.path) {

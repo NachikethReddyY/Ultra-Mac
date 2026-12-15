@@ -55,7 +55,7 @@ public final class OptimiserService {
         settings: OptimiserSettings = OptimiserSettings(),
         ledger: LedgerStore = LedgerStore(),
         router: EngineRouter = EngineRouter(engines: [PNGQuantEngine(), AppleImageEngine()]),
-        overflowDelay: Duration = .seconds(2),
+        overflowDelay: Duration = .milliseconds(100),
         constraint: @escaping @Sendable () -> PowerConstraint? = { PowerConstraint.current() }
     ) {
         self.settings = settings
@@ -226,8 +226,9 @@ public final class OptimiserService {
         var jobs: [OptimiserJob] = []
         var seen: Set<String> = []
         for path in events.files where seen.insert(path).inserted && isWorthQueueing(path) {
-            arrivals.append(now)
-            jobs.append(OptimiserJob(path: path, ruleID: ruleID, isOverflow: arrivals.count > rule.maxFilesPerBurst))
+            let image = ImageKind(pathExtension: (path as NSString).pathExtension) != .other
+            if image { arrivals.append(now) }
+            jobs.append(OptimiserJob(path: path, ruleID: ruleID, isOverflow: image && arrivals.count > rule.maxFilesPerBurst))
         }
         burstArrivals[ruleID] = arrivals
         enqueue(jobs)
@@ -291,7 +292,17 @@ public final class OptimiserService {
         let fresh = jobs.filter { outstanding[$0.path] == nil }
         guard !fresh.isEmpty else { return }
         for job in fresh { outstanding[job.path] = job }
-        send { await $0.enqueue(fresh) }
+        send { queue in
+            // This sendable closure runs off the main actor. Only new arrivals need a baseline.
+            let observed = fresh.map { job in
+                var job = job
+                if !job.isBacklog, let signature = FileSignature(path: job.path) {
+                    job.arrival = .init(signature: signature, observed: Date())
+                }
+                return job
+            }
+            await queue.enqueue(observed)
+        }
     }
 
     /// Forgets waiting jobs. Running ones still report back.

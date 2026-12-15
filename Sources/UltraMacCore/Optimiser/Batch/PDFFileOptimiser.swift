@@ -27,6 +27,7 @@ public struct PDFFileOptimiser: FileOptimiser {
             // A plain re-save still drops unused objects, which is where the saving comes from.
             writeOptions = [:]
         }
+        try Task.checkCancellation()
         guard source.write(to: output, withOptions: writeOptions) else {
             throw EngineError("PDFKit could not save")
         }
@@ -46,6 +47,7 @@ public struct PDFFileOptimiser: FileOptimiser {
         guard copy.pageCount == count else { return false }
         guard count <= textCheckPageLimit else { return true }
         for index in 0..<count {
+            if Task.isCancelled { return false }
             let before = original.page(at: index)?.string ?? ""
             let after = copy.page(at: index)?.string ?? ""
             if before != after { return false }

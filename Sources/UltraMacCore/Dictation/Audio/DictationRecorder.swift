@@ -58,6 +58,8 @@ public protocol AudioRecording: AnyObject {
     func close()
     /// The last few seconds of the recording in progress.
     func recent(seconds: Double) -> [Float]
+    /// A stable range in the current take. No overlap with the next segment.
+    func samples(in range: Range<Int>) -> [Float]?
 }
 
 public extension AudioRecording {
@@ -66,6 +68,7 @@ public extension AudioRecording {
     func keepOpen(for seconds: TimeInterval) {}
     func close() {}
     func recent(seconds: Double) -> [Float] { [] }
+    func samples(in range: Range<Int>) -> [Float]? { nil }
 }
 
 /// Reads one input device straight from Core Audio. It starts in a few tens of
@@ -109,6 +112,13 @@ public final class DictationRecorder: AudioRecording, @unchecked Sendable {
     public func keepOpen(for seconds: TimeInterval) {
         linger = max(0, seconds)
         if linger == 0, !lock.withLock({ recording }) { close() }
+    }
+
+    public func samples(in range: Range<Int>) -> [Float]? {
+        lock.withLock {
+            guard recording, range.lowerBound >= 0, range.upperBound <= samples.count else { return nil }
+            return Array(samples[range])
+        }
     }
 
     public func recent(seconds: Double) -> [Float] {

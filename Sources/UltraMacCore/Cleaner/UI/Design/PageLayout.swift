@@ -490,6 +490,18 @@ private struct CardDisclosure: View {
             .background { RowHighlight(isHovered: hovered) }
             .contentShape(Rectangle())
             .onTapGesture(perform: toggle)
+            .focusable()
+            .onKeyPress(.space) { toggle(); return .handled }
+            .onKeyPress(.rightArrow) {
+                guard !configuration.isExpanded else { return .ignored }
+                toggle()
+                return .handled
+            }
+            .onKeyPress(.leftArrow) {
+                guard configuration.isExpanded else { return .ignored }
+                toggle()
+                return .handled
+            }
             .onHover { hovered = $0 }
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: configuration.isExpanded ? "Collapse" : "Expand", toggle)

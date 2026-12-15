@@ -14,15 +14,17 @@ public enum FileFactsReader {
         let relative = relativePath(of: url, in: folder)
         let name = url.lastPathComponent
         let isCloud = values?.ubiquitousItemDownloadingStatus.map { $0 != .current } ?? false
+        let kind = ImageKind(pathExtension: url.pathExtension)
+        let placeholder = isCloud || name.hasSuffix(".icloud")
         return FileFacts(
             name: name,
             relativePath: relative,
-            kind: ImageKind(pathExtension: url.pathExtension),
+            kind: kind,
             bytes: Int64(values?.fileSize ?? 0),
-            longEdge: longEdge(of: url),
+            longEdge: placeholder || kind == .other ? nil : longEdge(of: url),
             isOptimisedMarker: hasMarker(url),
             isHidden: name.hasPrefix("."),
-            isCloudPlaceholder: isCloud || name.hasSuffix(".icloud")
+            isCloudPlaceholder: placeholder
         )
     }
 

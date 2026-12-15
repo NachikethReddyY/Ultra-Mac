@@ -50,6 +50,7 @@ final class IslandController {
     private var panel: IslandPanel?
     private var monitors: [Any] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private let haptics = IslandHaptics()
     private var hoverTimer: Timer?
     private var leaveTimer: Timer?
     private var pointerWasInsideOpen = false
@@ -89,6 +90,7 @@ final class IslandController {
     }
 
     func stop() {
+        haptics.cancel()
         center.openHandler = nil
         center.closeHandler = nil
         for monitor in monitors { NSEvent.removeMonitor(monitor) }
@@ -96,6 +98,7 @@ final class IslandController {
         for (center, observer) in observers { center.removeObserver(observer) }
         observers = []
         hoverTimer?.invalidate()
+        hoverTimer = nil
         leaveTimer?.invalidate()
         panel?.orderOut(nil)
         panel = nil
@@ -110,9 +113,12 @@ final class IslandController {
         guard let model, !isLocked else { return }
         let wasOpen = model.isOpen
         // No tab given (hover, swipe, shortcut): the last tab used.
-        model.open(tab: tab)
+        model.open(tab: tab) {
+            haptics.opened()
+        }
         if !wasOpen {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            hoverTimer?.invalidate()
+            hoverTimer = nil
             pointerWasInsideOpen = geometryContainsPointer()
         }
         updateKeyFocus()
@@ -120,9 +126,11 @@ final class IslandController {
     }
 
     func close(reason: String) {
+        haptics.cancel()
         guard let model else { return }
         if model.isOpen { Self.log.notice("Island closing: \(reason, privacy: .public)") }
         hoverTimer?.invalidate()
+        hoverTimer = nil
         leaveTimer?.invalidate()
         openedByDrag = false
         model.close()
@@ -160,6 +168,7 @@ final class IslandController {
 
     /// Settings the panel itself reads. Called again whenever they change.
     func applySettings() {
+        if !settings.value.hapticOnOpen { haptics.cancel() }
         // Screenshots and screen recordings leave it out unless the user wants it shown.
         panel?.sharingType = settings.value.hiddenFromCapture ? .none : .readOnly
     }
@@ -174,6 +183,9 @@ final class IslandController {
     }
 
     private func tearDownPanel() {
+        haptics.cancel()
+        hoverTimer?.invalidate()
+        hoverTimer = nil
         panel?.orderOut(nil)
         panel = nil
         model = nil
@@ -194,7 +206,7 @@ final class IslandController {
     private func clickedIsland() {
         guard let model else { return }
         if model.isOpen { return }
-        if settings.value.openOnClick { open(tab: center.current?.tabID) }
+        if settings.value.openOnClick { open(tab: center.current?.destination) }
     }
 
     private func installMonitors() {
@@ -254,18 +266,23 @@ final class IslandController {
         // The side circles are for clicking and swiping, so resting on them does not open.
         if inside, settings.value.openOnHover, !model.geometry.sideContains(point, presentation: model.presentation) {
             guard hoverTimer == nil else { return }
+            if settings.value.hapticOnOpen { haptics.entered() }
             hoverTimer = Timer.scheduledTimer(withTimeInterval: settings.value.hoverDelay, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, let model = self.model else { return }
                     self.hoverTimer = nil
                     let pointer = NSEvent.mouseLocation
-                    guard self.geometryContainsPointer(),
-                          !model.geometry.sideContains(pointer, presentation: model.presentation) else { return }
+                    guard self.settings.value.openOnHover, self.geometryContainsPointer(),
+                          !model.geometry.sideContains(pointer, presentation: model.presentation) else {
+                        self.haptics.leftBeforeOpening()
+                        return
+                    }
                     // Over a live activity: its page. Otherwise the last page used.
-                    self.open(tab: self.center.current?.tabID)
+                    self.open(tab: self.center.current?.destination)
                 }
             }
         } else {
+            haptics.leftBeforeOpening()
             hoverTimer?.invalidate()
             hoverTimer = nil
         }

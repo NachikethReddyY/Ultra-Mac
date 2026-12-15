@@ -130,6 +130,7 @@ private struct Harness {
     func setTriggerDown(_ down: Bool) { triggerDown.down = down }
 
     init(
+        refiner: any TextRefiner = UpperRefiner(),
         engine: FakeEngine = FakeEngine(), detector: (any SpeechDetecting)? = nil,
         microphones: FakeMicrophones? = nil, ducker: FakeDucker? = nil, media: FakeMedia? = nil
     ) {
@@ -137,7 +138,7 @@ private struct Harness {
         var services = DictationServices(
             recorder: recorder, inserter: inserter, keyTap: FakeTap(),
             makeEngine: { _ in engine },
-            makeRefiner: { _ in UpperRefiner() },
+            makeRefiner: { _ in refiner },
             isDownloaded: { _ in true },
             microphoneStatus: { .authorized },
             requestMicrophone: { true },
@@ -183,6 +184,25 @@ private struct Harness {
 
 @MainActor
 struct DictationControllerTests {
+    @Test func skipPolishingInsertsBasicTextOnce() async {
+        struct Slow: TextRefiner {
+            func prewarm(instructions: String, style: DictationStyle) async {}
+            func refine(_ text: String, instructions: String, style: DictationStyle) async throws -> String {
+                try await Task.sleep(for: .seconds(30))
+                return "Late result"
+            }
+            func edit(selection: String, instruction: String) async throws -> String { selection }
+        }
+        let harness = Harness(refiner: Slow())
+        harness.controller.toggle()
+        harness.controller.finish()
+        await harness.wait { harness.controller.phase == .polishing }
+        harness.controller.skipPolishing()
+        await harness.controller.waitForWork()
+        #expect(harness.inserter.inserted == ["Hello from the test"])
+        #expect(harness.controller.phase == .done)
+    }
+
     @Test func recordsCleansInsertsAndRemembers() async throws {
         let harness = Harness()
         harness.controller.toggle()

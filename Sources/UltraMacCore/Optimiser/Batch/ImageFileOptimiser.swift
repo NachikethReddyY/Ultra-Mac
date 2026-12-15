@@ -42,7 +42,7 @@ public struct ImageFileOptimiser: FileOptimiser {
         }
     }
 
-    private static func isAnimated(_ url: URL) -> Bool {
+    static func isAnimated(_ url: URL) -> Bool {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return false }
         return CGImageSourceGetCount(source) > 1
     }

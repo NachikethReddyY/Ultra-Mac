@@ -31,6 +31,11 @@ Intelligence, and styled per app. Dictation's Overview lists anything still to
 set up; set **Press 🌐 key to → Do Nothing** in Keyboard settings. See
 [docs/DICTATION.md](docs/DICTATION.md).
 
+**Dynamic Island** gives a two-part trackpad pulse on supported Macs. With hover
+enabled, the first tap occurs on entering the notch and the second on opening. Change **Trackpad feedback when opening** on its feature page or
+**Haptics** in Customise. Short notification sounds, including WhatsApp Web
+alerts, are filtered from Now Playing.
+
 Turn on Poke from the menu bar's **Features** menu. Press **⌃⌥P** to toggle
 the pointer overlay or **⌃⌥T** to toggle Presentation Mode. To change Poke
 settings, open Ultra Mac and select Poke in the sidebar.
@@ -92,7 +97,13 @@ through a bounded queue so a large drop does not stall the Mac. When it starts
 again it catches up on files that arrived in the last week, but never before
 you added the folder. Its page shows the files it has optimised, bytes saved
 per day and per folder, and the biggest win. Optimised images replace the
-originals, and no copy is kept.
+originals, and no copy is kept. Watched folders skip multi-frame images.
+
+**Optimise a Folder** scans a folder on demand. Changing file types refreshes
+the selection. Estimate previews potential savings. Batch runs keep backups
+by default. Restore Originals checks the backup and the optimised content
+before replacing a file. Older backups without fingerprints can restore a
+missing file but will leave an existing file alone.
 
 ## Permissions
 

@@ -48,10 +48,11 @@ final class IslandModel {
         return tabs.first { $0.id == selectedTab } ?? tabs.first
     }
 
-    func open(tab: String?) {
+    func open(tab: String?, feedback: () -> Void) {
         if let tab { selectedTab = tab }
         guard !isOpen else { return }
         withAnimation(Self.openSpring) { isOpen = true }
+        if settings.value.hapticOnOpen { feedback() }
     }
 
     func close() {

@@ -103,6 +103,26 @@ import Testing
         #expect(try text(original) == Data(repeating: 0x45, count: 100_000))
     }
 
+    @Test func restoreProtectsSameSizeEditsEvenWithTheMarkerAndOriginalDate() async throws {
+        let tree = try TempTree("edited-in-place")
+        defer { tree.remove() }
+        let original = try tree.file("a.png", bytes: 100_000)
+        let file = try batchFile(original, relative: "a.png")
+        let before = try #require(BatchFileSignature(url: original))
+        let result = try tree.file(".ultramac-r.png", bytes: 10_000, fill: 0x10)
+        let backup = BatchBackup(root: try tree.dir("backups"))
+        _ = await BatchReplacer(backup: backup).commit(result: result, file: file, before: before, options: options)
+        let writer = try FileHandle(forWritingTo: original)
+        try writer.write(contentsOf: Data([0x42]))
+        try writer.close()
+        try FileManager.default.setAttributes([.modificationDate: before.modified], ofItemAtPath: original.path)
+        try #require(FileFactsReader.hasMarker(original))
+        let restored = BatchBackup.restore(manifest: backup.manifestURL)
+        #expect(restored.restored == 0)
+        #expect(restored.skipped == [original.path])
+        #expect(try text(original).first == 0x42)
+    }
+
     @Test func restoreSkipsFileWhoseMarkerWasRemoved() async throws {
         let tree = try TempTree("edited")
         defer { tree.remove() }

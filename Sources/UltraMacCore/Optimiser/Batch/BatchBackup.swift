@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Keeps a copy of every original a batch run replaces, and can put them back.
 /// Each run gets its own folder with a `manifest.json` listing the copies.
@@ -25,19 +26,31 @@ public actor BatchBackup {
     public nonisolated var manifestURL: URL { folder.appendingPathComponent("manifest.json") }
 
     /// Copies `original` to `folder/files/<relativePath>` and records it in `folder/manifest.json`.
-    public func save(_ original: URL, relativePath: String) throws -> URL {
+    public func save(_ original: URL, relativePath: String, result: URL) throws -> URL {
         let destination = folder.appendingPathComponent("files", isDirectory: true).appendingPathComponent(relativePath)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Task.checkCancellation()
         try FileManager.default.copyItem(at: original, to: destination)
-        recorded.append(BatchBackupEntry(
+        var saved = false
+        defer { if !saved { try? FileManager.default.removeItem(at: destination) } }
+        var entry = BatchBackupEntry(
             originalPath: original.path,
             backupPath: destination.path,
             finalPath: original.path,
             bytes: BatchFileSignature(url: destination)?.size ?? 0,
             date: Date()
-        ))
-        try writeManifest()
-        return destination
+        )
+        entry.resultDigest = try Self.digest(result)
+        entry.backupDigest = try Self.digest(destination)
+        recorded.append(entry)
+        do {
+            try writeManifest()
+            saved = true
+            return destination
+        } catch {
+            recorded.removeLast()
+            throw error
+        }
     }
 
     /// Records where the result ended up when the name changed.
@@ -54,8 +67,19 @@ public actor BatchBackup {
         try JSONDecoder().decode([BatchBackupEntry].self, from: Data(contentsOf: manifest))
     }
 
-    /// Puts originals back. A file that is in the way is replaced only if it still carries the optimised
-    /// marker (so later edits by the user are never overwritten); anything else is listed in `skipped`.
+    /// Stream large movies instead of loading them into memory.
+    private static func digest(_ url: URL) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        while let block = try handle.read(upToCount: 1024 * 1024), !block.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: block)
+        }
+        return Data(hash.finalize())
+    }
+
+    /// Legacy manifests lack digests. Leave existing files alone in that case.
     public static func restore(manifest: URL) -> (restored: Int, skipped: [String]) {
         guard let entries = try? load(manifest: manifest) else { return (0, []) }
         let fm = FileManager.default
@@ -65,21 +89,36 @@ public actor BatchBackup {
             let original = URL(fileURLWithPath: entry.originalPath)
             let final = URL(fileURLWithPath: entry.finalPath)
             let backup = URL(fileURLWithPath: entry.backupPath)
-            let blocked = [original, final].contains { fm.fileExists(atPath: $0.path) && !FileFactsReader.hasMarker($0) }
-            guard !blocked, fm.fileExists(atPath: backup.path) else {
-                skipped.append(entry.originalPath)
-                continue
-            }
+            let converted = original.path != final.path
+            let temp = original.deletingLastPathComponent().appendingPathComponent(".ultramac-restore-\(UUID().uuidString)")
+            defer { try? fm.removeItem(at: temp) }
             do {
-                // Copy beside the original first, so a failed copy never costs the optimised file.
-                let temp = original.deletingLastPathComponent().appendingPathComponent(".ultramac-restore-\(UUID().uuidString)")
+                guard let backupInfo = BatchScanner.lstatInfo(backup), backupInfo.st_mode & S_IFMT == S_IFREG,
+                      backupInfo.st_size == entry.bytes else { throw CocoaError(.fileReadCorruptFile) }
                 try fm.copyItem(at: backup, to: temp)
-                if fm.fileExists(atPath: original.path) {
+                if let expected = entry.backupDigest, try digest(temp) != expected {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let before = BatchFileSignature(url: final)
+                if before != nil {
+                    guard let info = BatchScanner.lstatInfo(final), info.st_mode & S_IFMT == S_IFREG,
+                          FileFactsReader.hasMarker(final), let expected = entry.resultDigest,
+                          try digest(final) == expected else {
+                        skipped.append(entry.originalPath)
+                        continue
+                    }
+                }
+                guard (!converted || BatchFileSignature(url: original) == nil),
+                      BatchFileSignature(url: final) == before else {
+                    skipped.append(entry.originalPath)
+                    continue
+                }
+                if !converted, before != nil {
                     _ = try fm.replaceItemAt(original, withItemAt: temp)
                 } else {
                     try fm.moveItem(at: temp, to: original)
                 }
-                if final.path != original.path, fm.fileExists(atPath: final.path) {
+                if converted, before != nil, BatchFileSignature(url: final) == before {
                     try fm.removeItem(at: final)
                 }
                 restored += 1
@@ -126,6 +165,8 @@ public struct BatchBackupEntry: Codable, Hashable, Sendable {
     public var finalPath: String
     public var bytes: Int64
     public var date: Date
+    var resultDigest: Data?
+    var backupDigest: Data?
 
     public init(originalPath: String, backupPath: String, finalPath: String, bytes: Int64, date: Date) {
         self.originalPath = originalPath
