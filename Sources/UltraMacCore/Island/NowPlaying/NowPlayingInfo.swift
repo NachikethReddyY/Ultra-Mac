@@ -39,6 +39,10 @@ public struct NowPlayingInfo: Equatable, Sendable {
         self.artworkURL = artworkURL
     }
 
+    /// The adapter also reports short notification sounds from browser tabs.
+    /// Keep this separate from duration, which normalises subsecond values to nil.
+    var isAlertSound = false
+
     /// Same song? Used to keep artwork across updates that arrive without it.
     public var trackKey: String { "\(bundleID)\u{1F}\(title)\u{1F}\(artist)\u{1F}\(album)" }
 

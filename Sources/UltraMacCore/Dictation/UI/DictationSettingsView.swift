@@ -104,6 +104,14 @@ struct TranscriptionSection: View {
             }
             if settings.engine == .cloud {
                 CloudEndpointFields(endpoint: store.binding(\.cloudSpeech))
+            } else {
+                let available = settings.noiseRemoval == .off && !settings.wordsOnScreen
+                Toggle(isOn: store.binding(\.transcribeWhileRecording)) {
+                    SettingLabel("Transcribe while recording", available
+                        ? "Start recognising speech as you talk. Text appears when you finish."
+                        : "Turn off noise removal and words on screen to use this option.")
+                }
+                .disabled(!available)
             }
             Picker(selection: store.binding(\.language)) {
                 ForEach(Self.languages, id: \.0) { Text($0.1).tag($0.0) }
@@ -247,7 +255,7 @@ struct CleanupSection: View {
                     Text("Apple Intelligence").tag(CleanupKind.apple)
                     Text("S1-mini by Superwhisper").tag(CleanupKind.s1mini)
                     Text("Cloud or Local Server").tag(CleanupKind.cloud)
-                    Text("Basic Rules Only").tag(CleanupKind.rules)
+                    Text("Fast — Basic Rules Only").tag(CleanupKind.rules)
                 } label: {
                     SettingLabel("Model", detail)
                 }
@@ -257,8 +265,13 @@ struct CleanupSection: View {
                 if settings.cleanup == .cloud {
                     CloudEndpointFields(endpoint: store.binding(\.cloudCleanup))
                 }
-                Toggle(isOn: store.binding(\.skipCleanSentences)) {
-                    SettingLabel("Skip clean sentences", "Inserts a short sentence at once when nothing needs fixing.")
+                if settings.cleanup != .rules {
+                    Toggle(isOn: store.binding(\.limitCleanupWait)) {
+                        SettingLabel("Limit cleanup to 3 seconds", "Use basic rules if the model takes longer. Voice edits and rewrite styles can take longer.")
+                    }
+                    Toggle(isOn: store.binding(\.skipCleanSentences)) {
+                        SettingLabel("Skip clean sentences", "Inserts a short sentence at once when nothing needs fixing.")
+                    }
                 }
                 Toggle(isOn: store.binding(\.numbersAsDigits)) {
                     SettingLabel("Write numbers as digits", "Can convert too much, such as “1 of the best”.")

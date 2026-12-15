@@ -28,6 +28,7 @@ struct NowPlayingActivityPolicy {
 
     mutating func update(hasTrack: Bool, isPlaying: Bool, now: Date) -> Plan {
         guard hasTrack else {
+            hasPlayed = false
             idleSince = nil
             return Plan(action: .end, wakeAt: nil)
         }

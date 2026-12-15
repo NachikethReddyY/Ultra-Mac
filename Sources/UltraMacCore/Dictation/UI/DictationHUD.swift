@@ -72,7 +72,13 @@ final class DictationHUD {
         self.size = size
         place(panel, placement)
         panel.orderFrontRegardless()
-        startFollowing(placement)
+        // Keep the Skip button under the pointer while the user moves toward it.
+        if placement == .followPointer && phase == .polishing {
+            follow?.invalidate()
+            follow = nil
+        } else {
+            startFollowing(placement)
+        }
     }
 
     static let confirmSize = CGSize(width: 232, height: 34)
@@ -151,7 +157,7 @@ final class DictationHUD {
         case .idle: .zero
         case .recording: CGSize(width: (handsFree ? 188 : 96) + (connecting ? 40 : 0), height: 34)
         case .transcribing: CGSize(width: 132, height: 34)
-        case .polishing: CGSize(width: 112, height: 34)
+        case .polishing: CGSize(width: 174, height: 34)
         case .done: CGSize(width: 34, height: 34)
         case .message(let text): CGSize(width: messageWidth(text, canRetry: canRetry), height: 34)
         case .recovery: CGSize(width: 420, height: 164)
@@ -242,7 +248,13 @@ struct DictationHUDView: View {
         case .transcribing:
             pill { working("Transcribing") }
         case .polishing:
-            pill { working("Polishing") }
+            pill {
+                working("Polishing")
+                if !controller.isEditing {
+                    capsuleButton("Skip", action: controller.skipPolishing)
+                        .accessibilityLabel("Skip polishing and insert text")
+                }
+            }
         case .done:
             Image(systemName: "checkmark")
                 .font(.system(size: 13, weight: .bold))

@@ -63,6 +63,7 @@ public struct BatchRunner: Sendable {
     }
 
     private func estimateOne(_ file: BatchFile, options: BatchOptions) async -> BatchItemResult {
+        guard options.categories.contains(file.category) else { return Self.result(file, .skipped(.categoryOff)) }
         guard let optimiser = optimiser(for: file.category) else {
             return Self.result(file, .skipped(.unsupported))
         }
@@ -81,10 +82,12 @@ public struct BatchRunner: Sendable {
     }
 
     private func optimiseOne(_ file: BatchFile, options: BatchOptions, replacer: BatchReplacer) async -> BatchItemResult {
+        guard options.categories.contains(file.category) else { return Self.result(file, .skipped(.categoryOff)) }
         guard let optimiser = optimiser(for: file.category) else {
             return Self.result(file, .skipped(.unsupported))
         }
-        guard let before = BatchFileSignature(url: file.url) else {
+        guard let before = BatchFileSignature(url: file.url), before.size == file.bytes, before.modified == file.modified,
+              let info = BatchScanner.lstatInfo(file.url), info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
             return Self.result(file, .skipped(.changedDuringRun))
         }
         let output = scratchURL(for: file, optimiser: optimiser, options: options)
@@ -153,6 +156,7 @@ public struct BatchRunner: Sendable {
                              _ work: @escaping @Sendable (BatchFile) async -> BatchItemResult) async -> [(Int, BatchItemResult)] {
         var done: [(Int, BatchItemResult)] = []
         for index in indices {
+            if Task.isCancelled { break }
             done.append((index, await self.step(files[index], box, work)))
         }
         return done
@@ -169,7 +173,7 @@ public struct BatchRunner: Sendable {
             }
             while let finished = await group.next() {
                 done.append(finished)
-                if let index = pending.next() {
+                if !Task.isCancelled, let index = pending.next() {
                     group.addTask { (index, await self.step(files[index], box, work)) }
                 }
             }

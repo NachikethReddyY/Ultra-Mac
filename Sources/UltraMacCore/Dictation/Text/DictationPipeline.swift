@@ -76,6 +76,11 @@ public struct DictationPipeline: Sendable {
             for index in lines.indices where CleanupGuard.words(lines[index]).count >= 3 {
                 var cleaned: [String] = []
                 for chunk in TextRules.chunks(lines[index]) {
+                    guard !Task.isCancelled, ContinuousClock.now < deadline else {
+                        if !Task.isCancelled { result.note = RefinerTimeout.timedOut.localizedDescription }
+                        cleaned.append(chunk)
+                        continue
+                    }
                     do {
                         let output = try await Self.withDeadline(deadline) {
                             try await refiner.refine(chunk, instructions: instructions, style: style)
@@ -95,7 +100,7 @@ public struct DictationPipeline: Sendable {
                             cleaned.append(unwrapped)
                         }
                     } catch {
-                        result.note = error.localizedDescription
+                        if !Task.isCancelled { result.note = error.localizedDescription }
                         cleaned.append(chunk)
                     }
                 }
@@ -136,6 +141,8 @@ public struct DictationPipeline: Sendable {
         _ deadline: ContinuousClock.Instant,
         _ work: @escaping @Sendable () async throws -> T
     ) async throws -> T {
+        try Task.checkCancellation()
+        guard ContinuousClock.now < deadline else { throw RefinerTimeout.timedOut }
         let gate = ResumeOnce<T>()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -147,7 +154,6 @@ public struct DictationPipeline: Sendable {
                 let timer = Task {
                     try? await Task.sleep(until: deadline, clock: .continuous)
                     guard !Task.isCancelled else { return }
-                    task.cancel()
                     gate.resume(.failure(RefinerTimeout.timedOut))
                 }
                 gate.onResume { timer.cancel(); task.cancel() }

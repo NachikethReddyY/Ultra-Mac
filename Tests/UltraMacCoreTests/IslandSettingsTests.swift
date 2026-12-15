@@ -14,6 +14,7 @@ struct IslandSettingsTests {
         #expect(settings.openOnHover)
         #expect(settings.hoverDelay == 0.15)
         #expect(settings.openOnClick)
+        #expect(settings.hapticOnOpen)
         #expect(settings.openOnSwipe)
         #expect(settings.openOnDrag)
         #expect(settings.dynamicGlass)
@@ -23,6 +24,13 @@ struct IslandSettingsTests {
         #expect(settings.showsCalendar)
         #expect(settings.showsTimers)
         #expect(settings.showsBattery)
+    }
+
+    @Test func hapticPreferenceSurvivesRelaunch() throws {
+        var settings = IslandSettings()
+        settings.hapticOnOpen = false
+        let saved = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(IslandSettings.self, from: saved).hapticOnOpen == false)
     }
 
     @Test func testOnlyOpenOnHoverKeepsEveryOtherDefault() throws {
@@ -75,6 +83,42 @@ struct IslandSettingsStoreTests {
     private func makeDefaults() -> (defaults: UserDefaults, name: String) {
         let name = "IslandSettingsStoreTests-\(UUID().uuidString)"
         return (UserDefaults(suiteName: name)!, name)
+    }
+
+    @Test func hoverStartsFeedbackOnceAndOpeningCompletesIt() async throws {
+        var patterns: [NSHapticFeedbackManager.FeedbackPattern] = []
+        let haptics = IslandHaptics { patterns.append($0) }
+        haptics.entered()
+        haptics.entered()
+        #expect(patterns == [.alignment])
+        haptics.opened()
+        try await Task.sleep(for: .milliseconds(180))
+        #expect(patterns == [.alignment, .generic])
+    }
+
+    @Test func cancellingAnImmediateOpenSuppressesTheSecondTap() async throws {
+        var patterns: [NSHapticFeedbackManager.FeedbackPattern] = []
+        let haptics = IslandHaptics { patterns.append($0) }
+        haptics.opened()
+        haptics.cancel()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(patterns == [.alignment])
+    }
+
+    @Test func openingRequestsFeedbackOnceAndChangingTabsDoesNotPulse() {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = IslandSettingsStore(defaults: defaults)
+        let geometry = IslandGeometry(screenFrame: .zero, notchSize: .zero, hasNotch: true)
+        let model = IslandModel(center: IslandCenter(), settings: settings, geometry: geometry, defaults: defaults)
+        var pulses = 0
+        model.open(tab: nil) { pulses += 1 }
+        model.open(tab: IslandTabID.apps) { pulses += 1 }
+        #expect(pulses == 1)
+        model.close()
+        settings.value.hapticOnOpen = false
+        model.open(tab: nil) { pulses += 1 }
+        #expect(pulses == 1)
     }
 
     @Test func testStartsWithDefaultsWhenNothingIsSaved() {

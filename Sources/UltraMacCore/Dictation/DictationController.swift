@@ -223,6 +223,7 @@ public final class DictationController {
     @ObservationIgnored public var onPhaseChange: ((DictationPhase) -> Void)?
     @ObservationIgnored private var services: DictationServices
     @ObservationIgnored private let openHistory: () throws -> DictationHistory
+    @ObservationIgnored private var liveTranscription: LiveTranscription?
     @ObservationIgnored private var engine: (any DictationEngine)?
     @ObservationIgnored private var machine = TriggerStateMachine()
     /// The dictation key the current press or recording belongs to.
@@ -234,6 +235,13 @@ public final class DictationController {
     @ObservationIgnored private var purpose: Purpose = .dictate
     @ObservationIgnored private var target: FocusSnapshot?
     @ObservationIgnored private var work: Task<Void, Never>?
+    private let cleanup = InteractiveCleanup()
+
+    /// Stop only polishing. The session still owns insertion and focus checks.
+    public func skipPolishing() {
+        guard phase == .polishing, !isEditing else { return }
+        cleanup.skip()
+    }
     @ObservationIgnored private var modelTask: Task<Void, Never>?
     @ObservationIgnored private var meterTimer: Timer?
     @ObservationIgnored private var armTimer: Timer?
@@ -449,6 +457,12 @@ public final class DictationController {
     }
 
     private func settingsChanged(_ old: DictationSettings, _ new: DictationSettings) {
+        if old.engine != new.engine || old.language != new.language || old.dictionary != new.dictionary
+            || old.transcribeWhileRecording != new.transcribeWhileRecording || old.voiceDetection != new.voiceDetection
+            || old.noiseRemoval != new.noiseRemoval || old.wordsOnScreen != new.wordsOnScreen {
+            liveTranscription?.cancel()
+            liveTranscription = nil
+        }
         configureMachine()
         if old.microphoneID != new.microphoneID { refreshMicrophones() }
         if old.keepMicOpenSeconds != new.keepMicOpenSeconds { services.recorder.keepOpen(for: TimeInterval(new.keepMicOpenSeconds)) }
@@ -483,6 +497,11 @@ public final class DictationController {
     public func refreshModelState() {
         if case .preparing = modelState, modelTask != nil { return }
         modelState = services.isDownloaded(settings.value.engine) ? .ready : .needsDownload
+    }
+
+    private func recognition(_ settings: DictationSettings) throws -> SpeechRecognition {
+        SpeechRecognition(engine: try currentEngine(), detector: services.detector,
+                          denoiser: services.denoiser, settings: settings)
     }
 
     private func currentEngine() throws -> any DictationEngine {
@@ -869,6 +888,9 @@ public final class DictationController {
         startMeter()
 
         prepareModel()
+        if purpose == .dictate, let recognizer = try? recognition(current) {
+            liveTranscription = LiveTranscription(recognizer)
+        }
         if purpose == .dictate { prewarmCleanup(style: style, focus: focus) }
     }
 
@@ -1028,7 +1050,8 @@ public final class DictationController {
                     return
                 }
                 self.checkForLostRelease()
-                self.listenForStopPhrase(at: waited)
+                if self.phraseCheck == nil { self.liveTranscription?.poll(self.services.recorder) }
+                if self.liveTranscription?.isBusy != true { self.listenForStopPhrase(at: waited) }
                 guard self.phase == .recording else { return }
                 self.levels = Array(self.levels.dropFirst()) + [self.services.recorder.level]
                 self.elapsed = self.services.recorder.seconds
@@ -1040,6 +1063,8 @@ public final class DictationController {
     }
 
     private func stopMeter() {
+        liveTranscription?.cancel()
+        liveTranscription = nil
         meterTimer?.invalidate()
         meterTimer = nil
     }
@@ -1050,6 +1075,8 @@ public final class DictationController {
 
     public func finish() {
         guard phase == .recording else { return }
+        let live = liveTranscription
+        liveTranscription = nil
         stopMeter()
         resetKey()
         tapTimer?.cancel()
@@ -1058,6 +1085,7 @@ public final class DictationController {
         let samples = services.recorder.stop()
         Self.log.notice("recorded \(Double(samples.count) / 16_000, format: .fixed(precision: 2))s")
         guard SpeechAudio.canTranscribe(samples) else {
+            live?.cancel()
             handsFree = false
             // A short accidental press just closes.
             if samples.count >= SpeechAudio.sampleRate * 3 / 2 {
@@ -1068,7 +1096,7 @@ public final class DictationController {
             return
         }
         playSound("Bottle")
-        process(samples, purpose: purpose, target: target, styleID: styleID)
+        process(samples, purpose: purpose, target: target, styleID: styleID, progress: live?.finish(samples))
     }
 
     /// Runs the last failed recording again.
@@ -1134,7 +1162,7 @@ public final class DictationController {
 
     private func process(
         _ samples: [Float], purpose: Purpose, target: FocusSnapshot?, styleID: String?,
-        checkSpeech: Bool = true, saved: UUID? = nil
+        checkSpeech: Bool = true, saved: UUID? = nil, progress: RecordingProgress? = nil
     ) {
         let id = session
         let current = settings.value
@@ -1151,29 +1179,9 @@ public final class DictationController {
             guard let self else { return }
             let started = ContinuousClock.now
             do {
-                // `checkSpeech` is off for a retry, which hears the raw recording.
-                var audio = samples
-                if checkSpeech, current.noiseRemoval != .off, let denoiser = self.services.denoiser,
-                   let cleaned = await denoiser.clean(samples, strength: current.noiseRemoval.strength) {
-                    audio = cleaned
-                    Self.log.notice("noise removed in \((ContinuousClock.now - started) / .seconds(1), format: .fixed(precision: 2))s")
-                }
-                if checkSpeech, current.voiceDetection, current.engine != .apple, let detector = self.services.detector {
-                    switch await detector.check(audio) {
-                    case .silence:
-                        guard id == self.session else { return }
-                        Self.log.notice("no speech found")
-                        self.nothingHeard(samples, purpose: purpose, target: target, saved: saved, styleID: styleID)
-                        return
-                    case .speech(let trimmed):
-                        audio = trimmed
-                    case .unavailable:
-                        break
-                    }
-                }
-                let engine = try self.currentEngine()
+                let recognizer = try self.recognition(current)
                 let seen = await self.screenTerms(reading)
-                var heard = try await engine.transcribe(audio, vocabulary: current.dictionary.map(\.term) + seen)
+                var heard = try await recognizer.finish(samples, progress: progress, hints: seen, checkSpeech: checkSpeech)
                 if phraseUsed { heard = StopPhrase.removing(current.stopPhrase, from: heard) }
                 if !seen.isEmpty {
                     heard = ScreenWords.correct(heard, using: seen, isOrdinaryWord: self.services.isOrdinaryWord)
@@ -1193,24 +1201,16 @@ public final class DictationController {
                     )
                     let refiner = self.services.makeRefiner(current)
                     if refiner != nil, style.useModel { self.phase = .polishing }
-                    var pipeline = DictationPipeline(
-                        settings: current, refiner: refiner,
-                        timeout: .seconds(10 + raw.count / 150)
+                    result = await self.cleanup.polish(
+                        raw, settings: current, style: style, refiner: refiner,
+                        hints: seen, context: Self.context(target), appName: target?.appName
                     )
-                    pipeline.hints = seen
-                    pipeline.context = Self.context(target)
-                    result = await pipeline.process(raw, style: style, appName: target?.appName)
                 case .edit(let selection):
                     guard let refiner = self.editor(current) else {
                         throw DictationError("Editing by voice needs a cleanup model.")
                     }
                     self.phase = .polishing
-                    let output = try await DictationPipeline.withDeadline(.now + .seconds(45)) {
-                        try await refiner.edit(selection: selection, instruction: raw)
-                    }
-                    let edited = CleanupPrompt.unwrap(output, original: selection)
-                    guard !edited.isEmpty else { throw DictationError("The model returned nothing.") }
-                    result = PipelineResult(raw: raw, text: edited, styleName: "Edit selection", usedModel: true, note: nil)
+                    result = try await self.cleanup.edit(selection, instruction: raw, refiner: refiner)
                 }
                 guard id == self.session else { return }
                 guard !result.text.isEmpty else {
@@ -1238,7 +1238,7 @@ public final class DictationController {
                     restoreClipboard: current.restoreClipboard
                 )
                 guard id == self.session else { return }
-                Self.log.notice("insert \(outcome == .inserted ? "ok" : "refused", privacy: .public) after \(elapsed / .seconds(1), format: .fixed(precision: 2))s")
+                Self.log.notice("insert \(outcome == .inserted ? "ok" : "refused", privacy: .public) after \((ContinuousClock.now - started) / .seconds(1), format: .fixed(precision: 2))s")
                 switch outcome {
                 case .inserted:
                     if current.failureNotices, let note = result.note {

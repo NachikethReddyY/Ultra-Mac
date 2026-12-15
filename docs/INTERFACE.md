@@ -16,6 +16,8 @@ on macOS.
 | Alerts | Destructive actions ask first; the destructive button is never the default. |
 | Permissions | Asked for when a feature or a button needs them, never at launch. |
 | Writing | Title-style capitals for menus, buttons and headings; sentence-style for setting names. An ellipsis means more is needed before anything happens. |
+| Dynamic Island | Opening gives optional two-part trackpad feedback. Hover starts the first tap on entry. Switching pages gives none. Brief notices appear ahead of playback. Reduce Motion keeps the equaliser still. Reduce Transparency makes the background opaque. |
+| Dictation navigation | The page picker uses a menu in narrow windows and a segmented toolbar control when space permits. Permission actions include the permission name in their accessibility labels. |
 | Recorder | Tinted Liquid Glass on macOS 26 and later, darkened for contrast. Honors Reduce Motion, Reduce Transparency and Increase Contrast, and announces messages to VoiceOver. |
 | Clipboard | A list with a preview of the selected item beside it. Single click selects; Return or double-click pastes; Shift-Return pastes plain text. Keyboard: arrows move, ⌘1–9 paste a row, ⌘F searches, Tab cycles the type filters, ⌘P pins and ⌘⌫ deletes. Per-row commands in a More menu and the context menu. |
 | Emoji picker | A borderless overlay that does not activate Ultra Mac and closes when it loses the keyboard. A large search header with a back button and category menu, eight tiles a row, and two floating footer capsules (selection; Paste to the front app, GIFs, Actions). Frequently Used first. Single click selects; Return or double-click pastes. Keyboard: arrows move in the grid, Tab cycles categories, ⌘C copies, ⇧⌘C copies the name, ⌘K shows actions, ⌘I asks Apple Intelligence. The same commands are in the context menu. Suggestions arrive in their own section and never block typing. ⌘2 or the footer button (⌘1 goes back; ⌃⌥, from anywhere) shows a GIF grid with the same keys; its search placeholder reads "Search KLIPY"; ⌘K: Paste, Copy GIF, Copy GIF Link. |
@@ -32,3 +34,29 @@ standard ones.
 
 `scripts/build.sh` records the SDK the app was built with. Without that,
 macOS draws it in its pre-macOS 26 style.
+
+## Accessibility verification, 15 December 2026
+
+The interactive checks used macOS Accessibility actions and the accessibility
+tree of an isolated development build. The checks covered the following paths.
+
+- **Dictation** — All six pages were selectable at 1120 × 760. At 760 × 510
+  the original segmented control disappeared. The revised window exposed a
+  Page menu, and the two setup buttons identified Microphone and Accessibility
+  separately.
+- **Dynamic Island** — The accessibility press action opened and closed the
+  Island. Home, Apps and Customise were reachable. The Haptics toggle exposed
+  its state and retained the selection across close and reopen. A model test
+  verifies one feedback sequence per opening and none on tab changes.
+- **Optimiser** — The batch sheet opened and closed. The Images switch
+  reported its changed state. Estimate and Optimise were disabled before
+  folder selection. No user files were processed in this check.
+- **Other navigation** — The main sidebar reached Clipboard History,
+  Screenshots and all eight Cleaner pages. This was a navigation check only.
+
+The checks did not verify spoken VoiceOver output, every keyboard traversal,
+the physical sensation on a trackpad, or the full set of display preferences.
+For manual testing, repeat opening the Island with hover, click, swipe and the
+shortcut on a Force Touch trackpad. Confirm tab selection gives no additional
+pulse. Check spoken labels with VoiceOver and revisit the panels with Reduce
+Motion, Reduce Transparency and Increase Contrast enabled.

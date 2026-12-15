@@ -93,6 +93,35 @@ private struct FakeOptimiser: FileOptimiser {
         return out
     }
 
+    @MainActor @Test func changingTypesInvalidatesTheScanAndProtectsDeselectedFiles() async throws {
+        let tree = try TempTree("batch-selection")
+        defer { tree.remove() }
+        let image = try make(tree, "photo.png", bytes: 8192, category: .image)
+        let runner = BatchRunner(optimisers: [halving], backupRoot: tree.url("backups"))
+        let model = OptimiserBatchModel(runner: runner)
+        model.choose(image.url.deletingLastPathComponent())
+        while model.stage == .scanning { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(model.files.count == 1)
+        model.options.categories.remove(.image)
+        #expect(model.files.isEmpty)
+        while model.stage == .scanning { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.stage == .ready)
+        #expect(model.results.first?.outcome == .skipped(.categoryOff))
+        let report = await runner.run([image], options: model.options) { _ in }
+        #expect(report.results.first?.outcome == .skipped(.categoryOff))
+        #expect(try Data(contentsOf: image.url).count == 8192)
+    }
+
+    @Test func skipsFilesEditedBetweenScanAndRun() async throws {
+        let tree = try TempTree("batch-stale")
+        defer { tree.remove() }
+        let image = try make(tree, "photo.png", bytes: 8192, category: .image)
+        try Data(count: 5000).write(to: image.url)
+        let runner = BatchRunner(optimisers: [halving], backupRoot: tree.url("backups"))
+        let report = await runner.run([image], options: .standard) { _ in }
+        #expect(report.results.first?.outcome == .skipped(.changedDuringRun))
+    }
+
     @Test func runReplacesOnlyFilesThatGetSmaller() async throws {
         let tree = try TempTree("runner-replace")
         defer { tree.remove() }

@@ -25,6 +25,7 @@ public enum BatchScanner {
         var files: [BatchFile] = []
         var skipped: [BatchItemResult] = []
         for case let url as URL in enumerator {
+            try Task.checkCancellation()
             let name = url.lastPathComponent
             if name.hasPrefix(".ultramac-") { continue }
             guard let info = lstatInfo(url) else { continue }

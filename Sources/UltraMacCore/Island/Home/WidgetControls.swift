@@ -9,6 +9,10 @@ extension View {
     func opensTab(_ tab: String, in center: IslandCenter) -> some View {
         contentShape(Rectangle())
             .onTapGesture { center.open(tab: tab) }
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(named: "Open " + (center.tabs.first { $0.id == tab }?.title ?? "widget")) {
+                center.open(tab: tab)
+            }
     }
 }
 

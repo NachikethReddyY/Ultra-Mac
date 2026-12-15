@@ -117,6 +117,7 @@ public struct MediaFileOptimiser: FileOptimiser {
                                          commonFormat: format.commonFormat, interleaved: format.isInterleaved)
             var remaining = inputLength
             while remaining > 0 {
+                try Task.checkCancellation()
                 try reader.read(into: buffer, frameCount: AVAudioFrameCount(min(remaining, 32_768)))
                 if buffer.frameLength == 0 { break }
                 try writer.write(from: buffer)

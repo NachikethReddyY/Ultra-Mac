@@ -33,13 +33,18 @@ public struct BatchReplacer: Sendable {
 
             if let backup {
                 do {
-                    backupPath = try await backup.save(file.url, relativePath: file.relativePath).path
+                    backupPath = try await backup.save(file.url, relativePath: file.relativePath, result: result).path
                 } catch {
                     discard(result)
+                    if Task.isCancelled { return (.skipped(.cancelled), file.url, nil) }
                     return (.failed("Could not keep a copy of the original: \(error)"), file.url, nil)
                 }
             }
 
+            guard !Task.isCancelled, BatchFileSignature(url: file.url) == before else {
+                discard(result)
+                return (.skipped(Task.isCancelled ? .cancelled : .changedDuringRun), file.url, backupPath)
+            }
             let final = try place(result: result, original: file.url)
             if final.path != file.url.path, let backup {
                 await backup.recordFinal(originalPath: file.url.path, finalPath: final.path)

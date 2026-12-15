@@ -167,7 +167,8 @@ public final class NowPlayingService {
 
     // MARK: Updates
 
-    func apply(_ new: NowPlayingInfo?) {
+    func apply(_ incoming: NowPlayingInfo?) {
+        let new = incoming?.isAlertSound == true ? nil : incoming
         let previous = info
         updateArtwork(for: new)
         if previous?.bundleID != new?.bundleID {

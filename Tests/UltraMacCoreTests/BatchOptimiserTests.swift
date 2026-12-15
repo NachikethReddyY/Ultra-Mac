@@ -74,6 +74,15 @@ import UniformTypeIdentifiers
         let output = tree.url("out/loop.gif")
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
 
+        let rule = FolderRule(folderPath: input.deletingLastPathComponent().path,
+                              automations: [Automation(name: "Convert", filter: FilterCondition(), steps: [.convert(.png)])])
+        var job = OptimiserJob(path: input.path, ruleID: rule.id)
+        job.arrival = .init(signature: try #require(FileSignature(path: input.path)), observed: Date().addingTimeInterval(-2))
+        let pipeline = ImagePipeline(router: EngineRouter(engines: [AppleImageEngine()]))
+        guard case .skipped(.animated, _) = await FileWorker.run(job, rule: rule, pipeline: pipeline) else {
+            Issue.record("Watcher must preserve multi-frame files")
+            return
+        }
         await #expect(throws: BatchSkip(.animated)) {
             try await ImageFileOptimiser().optimise(input: input, output: output, options: BatchOptions())
         }

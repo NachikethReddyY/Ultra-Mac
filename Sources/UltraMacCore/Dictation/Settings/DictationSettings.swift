@@ -215,10 +215,18 @@ public struct DictationSettings: Codable, Equatable, Sendable {
     public var insertion: InsertionMethod = .automatic
     /// Skips the cleanup model when a short sentence has nothing to fix.
     public var skipCleanSentences = true
+    public var limitCleanupWait = true
+
+    func interactiveTimeout(for text: String, style: DictationStyle) -> Duration {
+        // Explicit rewrites (for example translation) need the model to finish.
+        if limitCleanupWait && !style.allowRewrite { return .seconds(3) }
+        return .seconds(10 + text.count / 150)
+    }
     /// A neural model cuts background noise before transcription.
     public var noiseRemoval: NoiseRemovalLevel = .off
     /// Silero voice detection: trims silence and ignores empty recordings.
     public var voiceDetection = true
+    public var transcribeWhileRecording = true
     /// Watches for edits to dictated text and learns spellings from them.
     public var learnCorrections = true
     public var autoAddCorrections = true
@@ -287,8 +295,10 @@ public struct DictationSettings: Codable, Equatable, Sendable {
         numbersAsDigits = value(.numbersAsDigits, d.numbersAsDigits)
         smartSpacing = value(.smartSpacing, d.smartSpacing)
         insertion = value(.insertion, d.insertion)
+        limitCleanupWait = value(.limitCleanupWait, d.limitCleanupWait)
         skipCleanSentences = value(.skipCleanSentences, d.skipCleanSentences)
         noiseRemoval = value(.noiseRemoval, d.noiseRemoval)
+        transcribeWhileRecording = value(.transcribeWhileRecording, d.transcribeWhileRecording)
         voiceDetection = value(.voiceDetection, d.voiceDetection)
         learnCorrections = value(.learnCorrections, d.learnCorrections)
         autoAddCorrections = value(.autoAddCorrections, d.autoAddCorrections)

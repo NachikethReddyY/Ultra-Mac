@@ -238,6 +238,7 @@ struct IslandCustomiseView: View {
             ToggleRow(title: "Click", isOn: $settings.value.openOnClick)
             ToggleRow(title: "Swipe down", isOn: $settings.value.openOnSwipe)
             ToggleRow(title: "Drag a file", isOn: $settings.value.openOnDrag)
+            ToggleRow(title: "Haptics", isOn: $settings.value.hapticOnOpen)
         }
     }
 }
@@ -285,7 +286,6 @@ private struct ToggleRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityRepresentation { Toggle(title, isOn: $isOn) }
     }
 }

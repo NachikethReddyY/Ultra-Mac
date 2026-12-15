@@ -222,6 +222,7 @@ public enum SkipReason: String, Codable, Sendable, Hashable {
     case alreadyOptimised
     case noMatchingAutomation
     case floodGuard
+    case animated
     case notSettled
 
     public var message: String {
@@ -236,6 +237,7 @@ public enum SkipReason: String, Codable, Sendable, Hashable {
         case .alreadyOptimised: "already optimised"
         case .noMatchingAutomation: "no automation matches"
         case .floodGuard: "too many files at once"
+        case .animated: "multi-frame image"
         case .notSettled: "still being written"
         }
     }

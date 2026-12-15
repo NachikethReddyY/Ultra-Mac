@@ -8,6 +8,7 @@ public struct IslandSettings: Codable, Equatable, Sendable {
     /// Seconds the pointer must rest on the notch before it opens.
     public var hoverDelay: Double = 0.15
     public var openOnClick = true
+    public var hapticOnOpen = true
     /// Two-finger swipe down on the notch opens it, swipe up closes it.
     public var openOnSwipe = true
     /// Dragging a file to the notch opens the shelf.
@@ -51,6 +52,7 @@ public struct IslandSettings: Codable, Equatable, Sendable {
         read(.openOnHover, &openOnHover)
         read(.hoverDelay, &hoverDelay)
         read(.openOnClick, &openOnClick)
+        read(.hapticOnOpen, &hapticOnOpen)
         read(.openOnSwipe, &openOnSwipe)
         read(.openOnDrag, &openOnDrag)
         read(.dynamicGlass, &dynamicGlass)

@@ -3,6 +3,8 @@ import SwiftUI
 /// Fills the fixed panel; the island sits at the top centre and morphs between
 /// closed, peek and open. While open, a separate pill of tab buttons hangs below.
 struct IslandRootView: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: IslandModel
     let onTap: () -> Void
     /// True while the pointer rests on the side circles: they space out so
@@ -30,6 +32,12 @@ struct IslandRootView: View {
         .animation(model.isOpen ? IslandModel.openSpring : IslandModel.closeSpring, value: presentation)
         .frame(width: IslandGeometry.panelSize.width, height: IslandGeometry.panelSize.height, alignment: .top)
         .environment(\.colorScheme, .dark)
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
     }
 
     /// Other live activities as small black circles in a row just left of
@@ -51,7 +59,7 @@ struct IslandRootView: View {
                 // Most important last: nearest the island, and drawn on top.
                 ForEach(Array(model.center.sideStack.reversed())) { activity in
                     CompanionBubble(activity: activity, diameter: diameter) {
-                        model.center.open(tab: activity.tabID)
+                        model.center.open(tab: activity.destination)
                     } promote: {
                         withAnimation(IslandModel.openSpring) { model.center.promote(activity.id) }
                     }
@@ -81,7 +89,7 @@ struct IslandRootView: View {
         ZStack(alignment: .top) {
             IslandBackground(
                 shape: shape,
-                glass: presentation == .expanded && model.usesGlass,
+                glass: presentation == .expanded && model.usesGlass && !reduceTransparency,
                 tint: model.settings.value.glassTint,
                 notchHeight: model.geometry.notchSize.height
             )
@@ -99,6 +107,11 @@ struct IslandRootView: View {
         .onTapGesture { onTap() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Dynamic Island")
+        .accessibilityValue(model.isOpen ? "Expanded" : (model.center.current?.kind.title ?? "Collapsed"))
+        .accessibilityAction {
+            if model.isOpen { model.center.close() }
+            else { model.center.open(tab: model.center.current?.destination) }
+        }
     }
 
     @ViewBuilder
@@ -273,12 +286,13 @@ private struct IslandNavigation: View {
 
 /// Near-black glass, so the pill reads on light and dark windows alike.
 private struct PillBackground<S: InsettableShape>: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let shape: S
 
     var body: some View {
         ZStack {
             shape.fill(.ultraThinMaterial)
-            shape.fill(.black.opacity(0.72))
+            shape.fill(.black.opacity(reduceTransparency ? 1 : 0.72))
             shape.strokeBorder(.white.opacity(0.08), lineWidth: 1)
         }
         .environment(\.colorScheme, .dark)
@@ -315,7 +329,8 @@ private struct CompanionBubble: View {
             )
             .animation(.snappy(duration: 0.15), value: drag > 0)
             .accessibilityElement()
-            .accessibilityLabel("Second activity")
+            .accessibilityLabel(activity.kind.title)
+            .accessibilityAction { open() }
             .accessibilityHint("Opens its page")
             .accessibilityAction(named: "Make main") { promote() }
             .accessibilityAddTraits(.isButton)

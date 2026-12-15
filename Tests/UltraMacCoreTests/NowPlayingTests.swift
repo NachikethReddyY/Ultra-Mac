@@ -162,6 +162,22 @@ struct MediaRemoteStreamDecoderTests {
         #expect(decoder.ingest(line(diff: false, #"{"title":"","bundleIdentifier":"a","playing":true}"#), now: now) == .info(nil))
     }
 
+    @MainActor @Test func notificationSoundsStayOutOfTheWidgetAndPlayer() throws {
+        let service = NowPlayingService(makePrimary: { nil }, makeFallback: { FakeBackend() })
+        var decoder = MediaRemoteStreamDecoder()
+        service.apply(info(decoder.ingest(line(diff: false, #"{"title":"(4) WhatsApp","bundleIdentifier":"com.apple.Safari","playing":true}"#))))
+        #expect(!service.hasTrack)
+        let short = #"{"title":"(4) WhatsApp","bundleIdentifier":"com.apple.WebKit.GPU","parentApplicationBundleIdentifier":"com.apple.Safari","durationMicros":40498,"playing":true}"#
+        service.apply(info(decoder.ingest(line(diff: false, short))))
+        #expect(!service.hasTrack)
+        service.apply(info(decoder.ingest(line(diff: true, #"{"playing":false}"#))))
+        #expect(!service.hasTrack)
+        service.apply(info(decoder.ingest(line(diff: true, #"{"durationMicros":20000000,"playing":true}"#))))
+        #expect(service.isPlaying)
+        service.apply(info(decoder.ingest(line(diff: false, #"{"title":"Notification","artist":"Band","bundleIdentifier":"com.apple.Music","playing":true}"#))))
+        #expect(service.hasTrack)
+    }
+
     @Test func readsTheLiveAdapterShape() throws {
         // Captured from a real `stream --micros` run: an incomplete payload with a helper process.
         let payload = #"{"playbackRate":0,"timestampEpochMicros":1796948766607169,"album":"","elapsedTimeMicros":0,"bundleIdentifier":"com.apple.WebKit.GPU","parentApplicationBundleIdentifier":"com.apple.Safari","processIdentifier":73047,"title":"(4) WhatsApp","uniqueIdentifier":14987036,"artist":"","durationMicros":40498,"playing":false,"supportedCommands":[{"id":0,"name":"Play","enabled":true}]}"#

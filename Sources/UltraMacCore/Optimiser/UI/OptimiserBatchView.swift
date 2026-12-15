@@ -10,10 +10,19 @@ struct OptimiserBatchSection: View {
     var body: some View {
         Section("Optimise a Folder") {
             Text("Shrinks images, PDFs, videos and documents in a folder you choose. Nothing changes until you confirm.")
-            Button("Optimise a Folder…") { isPresented = true }
+            Button(model.isBusy ? "Show Progress" : "Optimise a Folder…") { isPresented = true }
+                .disabled(model.isRestoring)
                 .sheet(isPresented: $isPresented) { OptimiserBatchSheet(model: model) }
-            if model.lastManifest != nil {
-                LabeledContent("Last run", value: OptimiserBatchFormat.bytes(model.summary.bytesSaved) + " saved")
+            if model.isBusy {
+                if let progress = model.progress {
+                    ProgressView(model.activity, value: Double(progress.done), total: Double(max(1, progress.total)))
+                } else {
+                    ProgressView(model.activity)
+                }
+            } else if model.isRestoring {
+                ProgressView("Restoring originals…")
+            } else if model.lastManifest != nil {
+                LabeledContent("Last run", value: OptimiserBatchFormat.bytes(model.lastRunSavings) + " saved")
                 LabeledContent("Originals") {
                     Button("Restore Originals…", action: restore)
                 }
@@ -26,10 +35,12 @@ struct OptimiserBatchSection: View {
         guard Confirm.destructive(
             "Restore the originals?", "Files changed since then are kept as they are.", action: "Restore"
         ) else { return }
-        let outcome = model.restoreLastRun()
-        restoreNotice = outcome.skipped.isEmpty
-            ? "Restored \(outcome.restored.formatted()) files."
-            : "Restored \(outcome.restored.formatted()) files. \(outcome.skipped.count.formatted()) kept as they are."
+        Task {
+            let outcome = await model.restoreLastRun()
+            restoreNotice = outcome.skipped.isEmpty
+                ? "Restored \(outcome.restored.formatted()) files."
+                : "Restored \(outcome.restored.formatted()) files. \(outcome.skipped.count.formatted()) kept as they are."
+        }
     }
 }
 
@@ -74,11 +85,12 @@ struct OptimiserBatchSheet: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 640, height: 560)
+        .disabled(isBusy)
+        .frame(minWidth: 600, idealWidth: 680, minHeight: 480, idealHeight: 580)
         .safeAreaInset(edge: .bottom) { bottomBar }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
+                Button(isBusy ? "Hide" : "Done") { dismiss() }
             }
         }
         .alert("Optimise \(model.files.count.formatted()) files in \(folderName)?", isPresented: $askToRun) {
@@ -97,7 +109,7 @@ struct OptimiserBatchSheet: View {
     private var summarySection: some View {
         Section {
             HStack(alignment: .top) {
-                figure(OptimiserBatchFormat.bytes(model.summary.bytesSaved), "Saved")
+                figure(OptimiserBatchFormat.bytes(model.summary.bytesSaved), model.summary.estimated > 0 ? "Potential savings" : "Saved")
                 figure(model.summary.changed.formatted(), "Changed")
                 figure(model.summary.estimated.formatted(), "Estimated")
                 figure(model.summary.skipped.formatted(), "Skipped")
@@ -130,15 +142,17 @@ struct OptimiserBatchSheet: View {
     private var bottomBar: some View {
         HStack {
             if isBusy {
+                Text(model.activity)
                 if let progress = model.progress, progress.total > 0 {
                     ProgressView(value: Double(progress.done), total: Double(progress.total))
+                    Text("\(progress.done) of \(progress.total)").monospacedDigit()
                     Text(progress.currentPath.map { ($0 as NSString).lastPathComponent } ?? "")
                         .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
                 } else {
                     ProgressView().controlSize(.small)
                 }
                 Spacer()
-                Button("Cancel", action: model.cancel)
+                Button("Cancel", action: model.cancel).disabled(model.isCancelling)
             } else {
                 Spacer()
                 Button("Estimate", action: model.estimate)
@@ -163,7 +177,7 @@ struct OptimiserBatchSheet: View {
     // MARK: - Actions and state
 
     private var isBusy: Bool {
-        model.stage == .scanning || model.stage == .estimating || model.stage == .running
+        model.isBusy
     }
 
     private var folderPath: String {
